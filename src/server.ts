@@ -35,6 +35,7 @@ export function startServer(port: number, world = createWorld()) {
 
   const server = Bun.serve({
     port,
+    hostname: process.env.HOST ?? "127.0.0.1",
     development: process.env.NODE_ENV === "development",
     routes: {
       "/": page,
@@ -95,6 +96,6 @@ export function startServer(port: number, world = createWorld()) {
 }
 
 if (import.meta.main) {
-  const server = startServer(Number(process.env.PORT ?? 3000));
+  const server = startServer(Number(process.env.PORT ?? 3717));
   console.log(`Lifegrid running at ${server.url}`);
 }

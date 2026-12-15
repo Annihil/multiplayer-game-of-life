@@ -9,7 +9,7 @@ FROM oven/bun:1.4.5
 WORKDIR /app
 COPY --from=build /app/dist/ ./
 COPY docs/geist-license.txt ./
-ENV NODE_ENV=production
+ENV NODE_ENV=production HOST=0.0.0.0
 USER bun
-EXPOSE 3000
+EXPOSE 3717
 CMD ["bun", "server.js"]

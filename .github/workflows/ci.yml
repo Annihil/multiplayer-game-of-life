@@ -25,6 +25,6 @@ jobs:
       - name: Build and smoke-test the container
         run: |
           docker build -t lifegrid .
-          docker run -d --name game -p 127.0.0.1:3000:3000 lifegrid
-          curl --fail --retry 5 --retry-connrefused http://127.0.0.1:3000/health
-          curl --fail http://127.0.0.1:3000/ | grep -q Lifegrid
+          docker run -d --name game -p 127.0.0.1:3717:3717 lifegrid
+          curl --fail --retry 5 --retry-connrefused http://127.0.0.1:3717/health
+          curl --fail http://127.0.0.1:3717/ | grep -q Lifegrid
