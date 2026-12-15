@@ -3,7 +3,6 @@ import { createWorld, liveCells, placeCell, tick } from "./game";
 import { patterns, placePattern } from "./patterns";
 import type { Action, Update } from "./protocol";
 
-const colors = [0xb2f66b, 0x65d5ff, 0xffaa62, 0xd095ff, 0x5df4c2, 0xff81a6, 0xffde70, 0x8da5ff];
 const encode = (update: Update) => JSON.stringify(update);
 
 function parseAction(message: string | Buffer, width: number, height: number): Action | undefined {
@@ -41,7 +40,8 @@ export function startServer(port: number, world = createWorld()) {
       "/": page,
       "/health": () => new Response("ok"),
       "/ws": (req, server) => {
-        const color = colors[Math.floor(Math.random() * colors.length)];
+        const hue = Math.floor(Math.random() * 360);
+        const color = Bun.color(`hsl(${hue}, 90%, 72%)`, "number")!;
         if (server.upgrade(req, { data: { color, remaining: 30, generation: world.generation } })) return;
         return new Response("Expected a WebSocket", { status: 400 });
       },

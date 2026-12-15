@@ -1,0 +1,39 @@
+export const hex = (rgb: number) => "#" + rgb.toString(16).padStart(6, "0");
+
+export type Board = {
+  width: number;
+  height: number;
+  cells: [number, number][];
+  showGrid: boolean;
+  cursor?: { x: number; y: number };
+  color: number;
+};
+
+export function draw(canvas: HTMLCanvasElement, board: Board) {
+  const ctx = canvas.getContext("2d")!;
+  const { width, height, cells, cursor, showGrid } = board;
+  const dx = canvas.width / width;
+  const dy = canvas.height / height;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  if (showGrid) {
+    ctx.fillStyle = "#22252a";
+    for (let x = 1; x < width; x++) ctx.fillRect(Math.floor(x * dx), 0, 1, canvas.height);
+    for (let y = 1; y < height; y++) ctx.fillRect(0, Math.floor(y * dy), canvas.width, 1);
+  }
+
+  function paint(x: number, y: number, color: number) {
+    const gap = showGrid ? 1 : 0;
+    const left = Math.floor(x * dx) + gap;
+    const top = Math.floor(y * dy) + gap;
+    ctx.fillStyle = hex(color);
+    ctx.fillRect(left, top, Math.floor((x + 1) * dx) - left, Math.floor((y + 1) * dy) - top);
+  }
+
+  for (const [index, color] of cells) paint(index % width, Math.floor(index / width), color);
+  if (cursor) {
+    ctx.globalAlpha = 0.6;
+    paint(cursor.x, cursor.y, board.color);
+    ctx.globalAlpha = 1;
+  }
+}
