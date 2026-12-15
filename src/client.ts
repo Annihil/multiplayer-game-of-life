@@ -68,6 +68,8 @@ function reconnect() {
   socket.close();
   setOnline(false);
   status.textContent = "Reconnecting";
+  pending.clear();
+  pointer = undefined;
   board.cursor = undefined;
   draw(canvas, board);
   setTimeout(connect, retry);
@@ -91,24 +93,69 @@ for (const name of Object.keys(patterns) as Pattern[]) {
   document.querySelector("#patterns")!.append(button);
 }
 
-function point(event: MouseEvent) {
-  const rect = canvas.getBoundingClientRect();
-  return {
-    x: Math.floor((event.clientX - rect.left) * board.width / rect.width),
-    y: Math.floor((event.clientY - rect.top) * board.height / rect.height),
-  };
+const pending = new Set<number>();
+let pointer: number | undefined;
+
+function flush() {
+  const indices = [...pending];
+  pending.clear();
+  if (indices.length === 1) {
+    send({ type: "placeCell", x: indices[0] % board.width, y: Math.floor(indices[0] / board.width) });
+    return;
+  }
+  for (let i = 0; i < indices.length; i += 512) {
+    send({ type: "placeCells", indices: indices.slice(i, i + 512) });
+  }
 }
 
-canvas.onpointermove = event => {
-  if (!online || event.pointerType === "touch") return;
-  board.cursor = point(event);
+function point(event: PointerEvent) {
+  const rect = canvas.getBoundingClientRect();
+  const x = Math.floor((event.clientX - rect.left) * board.width / rect.width);
+  const y = Math.floor((event.clientY - rect.top) * board.height / rect.height);
+  if (x >= 0 && x < board.width && y >= 0 && y < board.height) return { x, y };
+}
+
+// Take one step per cell along the longer axis so fast strokes leave no gaps.
+function paintTo(to: { x: number; y: number }) {
+  const from = board.cursor ?? to;
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const steps = Math.max(1, Math.abs(dx), Math.abs(dy));
+  if (!pending.size) setTimeout(flush, 50);
+  for (let i = 1; i <= steps; i++) {
+    const x = Math.round(from.x + dx * i / steps);
+    const y = Math.round(from.y + dy * i / steps);
+    pending.add(y * board.width + x);
+  }
+}
+
+function move(event: PointerEvent) {
+  if (!online || !event.isPrimary || (pointer !== undefined && event.pointerId !== pointer)) return;
+  const to = point(event);
+  if (to?.x === board.cursor?.x && to?.y === board.cursor?.y) return;
+  if (to && pointer === event.pointerId) paintTo(to);
+  board.cursor = to;
   draw(canvas, board);
+}
+
+canvas.onpointerdown = event => {
+  if (!online || !event.isPrimary || event.button !== 0) return;
+  canvas.setPointerCapture(event.pointerId);
+  pointer = event.pointerId;
+  board.cursor = undefined;
+  move(event);
 };
-canvas.onpointerleave = canvas.onblur = () => {
+canvas.onpointermove = move;
+canvas.onpointerup = event => {
+  if (event.pointerId !== pointer) return;
+  move(event);
+  pointer = undefined;
+};
+canvas.onpointercancel = canvas.onpointerleave = canvas.onblur = () => {
+  pointer = undefined;
   board.cursor = undefined;
   draw(canvas, board);
 };
-canvas.onclick = event => send({ type: "placeCell", ...point(event) });
 canvas.onkeydown = event => {
   if (!online) return;
   const cursor = board.cursor ?? { x: Math.floor(board.width / 2), y: Math.floor(board.height / 2) };

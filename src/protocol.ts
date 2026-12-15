@@ -2,6 +2,7 @@ import type { Pattern } from "./patterns";
 
 export type Action =
   | { type: "placeCell"; x: number; y: number }
+  | { type: "placeCells"; indices: number[] }
   | { type: "placePattern"; name: Pattern };
 
 export type Update =

@@ -29,11 +29,27 @@ test("bad input leaves the board untouched and the connection usable", async () 
   const invalid = [
     "{", "null", '{"type":"placeCell","x":96,"y":0}',
     '{"type":"placeCell","x":0,"y":0.5}', '{"type":"placePattern","name":"constructor"}',
+    '{"type":"placeCells","indices":[0,5184]}', '{"type":"placeCells","indices":[]}',
+    '{"type":"placeCells","indices":[-1]}', '{"type":"placeCells","indices":[1.5]}',
   ];
   for (const message of invalid) socket.send(message);
   await waitFor(() => messages.filter(m => m.type === "error").length === invalid.length);
   socket.send(JSON.stringify({ type: "placePattern", name: "Block" }));
   await waitFor(() => messages.some(m => m.type === "snapshot" && m.cells.length === 4));
+});
+
+test("a long stroke reaches both players as one update in the sender's color", async () => {
+  const a = connect();
+  const b = connect();
+  await waitFor(() => a.messages.length >= 2 && b.messages.length >= 2);
+  const welcome = a.messages[0];
+  if (welcome.type !== "welcome") throw new Error("Missing welcome");
+  const indices = Array.from({ length: 96 }, (_, i) => i + 96);
+  a.socket.send(JSON.stringify({ type: "placeCells", indices }));
+  const stroke = (m: Update) => m.type === "snapshot" && m.cells.length === 96;
+  await waitFor(() => a.messages.some(stroke) && b.messages.some(stroke));
+  expect(b.messages.find(stroke)).toMatchObject({ cells: indices.map(i => [i, welcome.color]) });
+  expect(a.messages.find(stroke)).toEqual(b.messages.find(stroke));
 });
 
 test("both players observe competing edits in the same order", async () => {

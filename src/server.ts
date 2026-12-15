@@ -18,6 +18,11 @@ function parseAction(message: string | Buffer, width: number, height: number): A
     if (Number.isInteger(x) && x >= 0 && x < width &&
         Number.isInteger(y) && y >= 0 && y < height) return action;
   }
+  if (action?.type === "placeCells") {
+    const { indices } = action;
+    if (Array.isArray(indices) && indices.length > 0 && indices.length <= 512 &&
+        indices.every(i => Number.isInteger(i) && i >= 0 && i < width * height)) return action;
+  }
   if (action?.type === "placePattern" && typeof action.name === "string" &&
       Object.hasOwn(patterns, action.name)) return action;
 }
@@ -49,7 +54,7 @@ export function startServer(port: number, world = createWorld()) {
     },
     websocket: {
       data: {} as { color: number; remaining: number; generation: number },
-      maxPayloadLength: 256,
+      maxPayloadLength: 4096,
       idleTimeout: 30,
       closeOnBackpressureLimit: true,
       open(ws) {
@@ -70,8 +75,13 @@ export function startServer(port: number, world = createWorld()) {
           ws.send(encode({ type: "error", message: "Invalid action" }));
           return;
         }
-        if (action.type === "placeCell") placeCell(world, action.x, action.y, player.color);
-        else placePattern(world, action.name, player.color);
+        if (action.type === "placeCells") {
+          for (const i of action.indices) placeCell(world, i % width, Math.floor(i / width), player.color);
+        } else if (action.type === "placeCell") {
+          placeCell(world, action.x, action.y, player.color);
+        } else {
+          placePattern(world, action.name, player.color);
+        }
         broadcast();
       },
       close() {

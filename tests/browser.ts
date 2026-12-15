@@ -1,4 +1,5 @@
 import { test, expect, type WebSocketRoute } from "@playwright/test";
+import type { Action } from "../src/protocol";
 
 test("controls and grid coordinates work after resizing", async ({ page }) => {
   const connection = page.waitForEvent("websocket");
@@ -52,4 +53,31 @@ test("two tabs synchronize and recover after losing a connection", async ({ page
   await expect(peer.getByRole("button", { name: "Block" })).toBeEnabled();
   await expect(peer.locator("#population")).toHaveText(await page.locator("#population").innerText());
   await expect.poll(async () => Number(await peer.locator("#generation").textContent())).toBeGreaterThan(generation);
+});
+
+test("a fast diagonal and a continuous drag paint every cell until release", async ({ page }) => {
+  const connection = page.waitForEvent("websocket");
+  await page.goto("/");
+  const painted: number[] = [];
+  (await connection).on("framesent", ({ payload }) => {
+    const action: Action = JSON.parse(String(payload));
+    if (action.type === "placeCells") painted.push(...action.indices);
+    if (action.type === "placeCell") painted.push(action.y * 96 + action.x);
+  });
+  await expect(page.locator("#status")).toHaveText("1 online");
+  const rect = (await page.locator("canvas").boundingBox())!;
+  const move = (x: number, y: number, steps = 1) => page.mouse.move(
+    rect.x + (x + 0.5) * rect.width / 96, rect.y + (y + 0.5) * rect.height / 54, { steps },
+  );
+  await move(5, 5);
+  await page.mouse.down();
+  await move(15, 15);
+  await move(80, 15, 45);
+  await expect.poll(() => painted.length).toBe(76);
+  await page.mouse.up();
+  await move(90, 25);
+  await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await expect.poll(() => painted.length).toBe(77);
+  expect(painted.slice(0, 76)).toEqual(Array.from({ length: 76 }, (_, i) => 5 + i + 96 * Math.min(5 + i, 15)));
+  await expect(page.locator("#status")).toHaveText("1 online");
 });

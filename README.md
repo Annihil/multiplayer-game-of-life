@@ -18,23 +18,25 @@ Open **http://127.0.0.1:3717**. Use `bun run dev` during development for hot rel
 ## Try it in two tabs
 
 1. Choose **Block**. Both tabs should show the same four live cells and the same generation. The block stays still.
-2. In the second tab, click one of those cells. Both tabs see the new color immediately. You can also focus the board, move with the arrow keys and press Space or Enter.
+2. In the second tab, click a cell to recolor it, or drag to paint a line. Try three adjacent cells in a straight line to make a Blinker. You can also focus the board, move with the arrow keys and press Space or Enter.
 3. Add a **Blinker** to see an oscillator, or try **Glider** and **Spaceship** to watch patterns travel. Each button drops its shape at a random position in your color. Overlaps and edges can change what happens next.
 4. Close one tab and watch the player count change. Reopen it to see the current world.
 
-The board starts empty and advances once per second. A lone cell dies on the next tick. The grid and full-screen controls affect only your view.
+The board starts empty and advances once per second, even while you draw. A lone cell dies on the next tick. The grid and full-screen controls affect only your view.
 
 ## Follow one click through the code
 
 | Step | What happens |
 | --- | --- |
-| [Input](src/client.ts) | Convert the pointer position to zero-based grid coordinates and send a `placeCell` action. |
+| [Input](src/client.ts) | Convert the pointer position to grid coordinates. Send one `placeCell` action or a batch of cell indices during a drag. |
 | [Server](src/server.ts) | Validate the action and apply the connection’s color. Process edits and ticks in arrival order. The last edit to a cell wins. |
 | [World](src/game.ts) | Write a packed integer at `y * width + x`. The low 24 bits hold RGB. Bit 24 distinguishes a live black cell from an empty one. |
 | [Broadcast](src/server.ts) | Serialize all live cells once, then call `server.publish` on the world topic. The sender receives the same snapshot as everyone else. |
 | [Display](src/render.ts) | Draw the snapshot on a device-pixel-scaled Canvas. Only the server runs the simulation. |
 
 Patterns use [short rows of text](src/patterns.ts) for both the previews and the server’s placement logic. Only `#` cells overwrite the board. The random origin keeps the full shape in bounds.
+
+For fast strokes, the client fills in gaps between pointer positions by taking one step per cell along the longer axis and rounding the other coordinate. A set collects unique cells for 50 ms at a time, so a long drag can cross many cells without sending a message for each one.
 
 ### How a generation works
 
@@ -53,6 +55,7 @@ One Bun process serves the page, `GET /health` and WebSockets at `/ws`. Bun’s 
 | Direction | Example |
 | --- | --- |
 | Browser → server | `{"type":"placeCell","x":7,"y":4}` |
+| Browser → server | `{"type":"placeCells","indices":[391,392,393]}` |
 | Browser → server | `{"type":"placePattern","name":"Glider"}` |
 | Server → browser | `{"type":"welcome","color":7862008,"width":96,"height":54}` |
 | Server → browser | `{"type":"snapshot","generation":8,"players":2,"cells":[[391,7862008]]}` |
@@ -61,7 +64,7 @@ One Bun process serves the page, `GET /health` and WebSockets at `/ws`. Bun’s 
 - Every connection gets a random hue with fixed saturation and lightness. Colors may repeat. Each snapshot contains `[index, rgb]` pairs, one per live cell. Population is the array length.
 - The server publishes after edits, ticks, joins and departures. Clients can replace their entire view in one step, including after missed updates.
 - A closed connection or 4.5 seconds of silence after a message disables input. Reconnection starts after 250 ms and backs off to 5 seconds. Each attempt has 8 seconds to receive a message. A new snapshot re-enables input. Offline edits are discarded.
-- Input is limited to 256 bytes per message and 30 messages per connection per generation. The server rejects malformed actions and disconnects clients that exceed limits. These controls suit a small demo. Public deployment would also need connection limits at the proxy.
+- Input is limited to 4,096 bytes per message, 512 cells per batch and 30 messages per connection per generation. The server validates the entire batch before painting. It rejects malformed actions and closes the socket on oversized messages or excess traffic.
 
 ## Check, test and build
 
@@ -106,7 +109,7 @@ Full snapshots simplify recovery, but each edit sends another copy to every play
 
 The candidate proposed Bun, chose a custom engine and Canvas, and required concise TypeScript using composition. OpenAI Codex (GPT-6) read the brief with the PDF skill, compared transport options, proposed the design and implemented the code, tests, artwork, CI and documentation. Codex used PowerShell, Git, Bun and Playwright to check the work and reviewed rendered screenshots. Local verification covered the production bundle. Docker verification is configured in CI.
 
-Key prompts included “what do you think of bun instead of nodejs?”, “what game engine are we going to use?”, “please do not use OOP in TS, use composition” and “Implement the plan.”
+Key prompts included “what do you think of bun instead of nodejs?”, “what game engine are we going to use?”, “please do not use OOP in TS, use composition”, “Implement the plan.” and “i believe we should add click and drag”.
 
 ## Other work
 
