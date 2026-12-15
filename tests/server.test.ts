@@ -36,6 +36,18 @@ test("bad input leaves the board untouched and the connection usable", async () 
   await waitFor(() => messages.some(m => m.type === "snapshot" && m.cells.length === 4));
 });
 
+test("both players observe competing edits in the same order", async () => {
+  const a = connect();
+  const b = connect();
+  await waitFor(() => a.messages.length >= 2 && b.messages.length >= 2);
+  const action = JSON.stringify({ type: "placeCell", x: 0, y: 0 });
+  a.socket.send(action);
+  b.socket.send(action);
+  const edits = (messages: Update[]) => messages.filter(m => m.type === "snapshot" && m.cells.length === 1);
+  await waitFor(() => edits(a.messages).length === 2 && edits(b.messages).length === 2);
+  expect(edits(a.messages)).toEqual(edits(b.messages));
+});
+
 test("edits reach both clients and a reconnect receives the latest generation", async () => {
   const a = connect();
   const b = connect();

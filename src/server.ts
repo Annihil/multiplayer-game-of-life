@@ -35,7 +35,7 @@ export function startServer(port: number, world = createWorld()) {
 
   const server = Bun.serve({
     port,
-    development: false,
+    development: process.env.NODE_ENV === "development",
     routes: {
       "/": page,
       "/health": () => new Response("ok"),

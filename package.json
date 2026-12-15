@@ -3,12 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun --hot src/server.ts",
+    "dev": "NODE_ENV=development bun --hot src/server.ts",
     "start": "bun src/server.ts",
     "build": "bun build src/server.ts --target bun --outdir dist",
     "check": "tsc --noEmit",
-    "test": "bun test tests/game.test.ts tests/server.test.ts",
-    "e2e": "playwright test",
+    "test": "bun test",
+    "e2e": "bun run build && playwright test",
     "bench": "bun tests/bench.ts"
   },
   "devDependencies": {
