@@ -132,7 +132,9 @@ I delegated the implementation, artwork, automated tests, CI, Docker setup and d
 
 ## Other work
 
-**Before submission, add links to personal projects** and a short note about your contribution to each.
+I built [Revolut Emergency](https://github.com/Annihil/revolut-emergency), an unofficial Electron desktop app for Revolut. It let people freeze their cards, review transactions and contact support even if they’d lost their phone.
+
+The app quickly gained a following. When Revolut raised concerns about customer safety, I agreed with their assessment and shut down the project at their request.
 
 ---
 
