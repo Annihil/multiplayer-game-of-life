@@ -1,6 +1,14 @@
 import { expect, test } from "bun:test";
 import { createWorld, liveCells, placeCell, tick } from "../src/game";
-import { placePattern } from "../src/patterns";
+import { patternCells, placePattern } from "../src/patterns";
+
+test("drops center the live cells and keep the full shape inside the board", () => {
+  const board = { width: 8, height: 6 };
+  expect(patternCells(board, "Glider", { x: 3, y: 3 })).toEqual([19, 28, 34, 35, 36]);
+  expect(patternCells(board, "Block", { x: 0, y: 0 })).toEqual([0, 1, 8, 9]);
+  expect(patternCells(board, "Blinker", { x: 7, y: 0 })).toEqual([5, 6, 7]);
+  expect(patternCells(board, "Spaceship", { x: 7, y: 5 })).toEqual([20, 23, 27, 35, 39, 43, 44, 45, 46]);
+});
 
 test("isolated and overcrowded cells die, without wrapping at the edges", () => {
   const world = createWorld(5, 5);

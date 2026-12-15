@@ -1,4 +1,4 @@
-import { patterns, type Pattern } from "./patterns";
+import { patternCells, patterns, type Pattern } from "./patterns";
 import { readSnapshot, type Action, type Notice } from "./protocol";
 import { draw, hex, type Board } from "./render";
 
@@ -69,6 +69,7 @@ function reconnect() {
   clearTimeout(timeout);
   socket.onmessage = socket.onclose = null;
   socket.close();
+  cancelDrag();
   setOnline(false);
   status.textContent = "Reconnecting";
   pending.clear();
@@ -78,6 +79,47 @@ function reconnect() {
   setTimeout(connect, retry);
   retry = Math.min(5000, retry * 2);
 }
+
+type Drag = {
+  button: HTMLButtonElement;
+  start: PointerEvent;
+  name: Pattern;
+  moved: boolean;
+  center?: { x: number; y: number };
+};
+let drag: Drag | undefined;
+
+function cancelDrag() {
+  if (!drag) return;
+  const id = drag.start.pointerId;
+  if (drag.button.hasPointerCapture(id)) drag.button.releasePointerCapture(id);
+  drag.button.classList.remove("dragging");
+  drag = undefined;
+  board.preview = undefined;
+  intro.style.visibility = "";
+  draw(canvas, board);
+}
+
+function previewDrop(event: PointerEvent) {
+  if (!drag || event.pointerId !== drag.start.pointerId) return;
+  const { start, name } = drag;
+  if (!drag.moved) {
+    if (Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) < 5) return;
+    drag.moved = true;
+    drag.button.classList.add("dragging");
+    intro.style.visibility = "hidden";
+  }
+  const center = point(event);
+  if (center?.x === drag.center?.x && center?.y === drag.center?.y) return;
+  drag.center = center;
+  board.preview = center && patternCells(board, name, center);
+  draw(canvas, board);
+}
+
+window.addEventListener("blur", cancelDrag);
+window.addEventListener("keydown", event => {
+  if (event.key === "Escape") cancelDrag();
+});
 
 for (const name of Object.keys(patterns) as Pattern[]) {
   const rows = patterns[name];
@@ -91,8 +133,25 @@ for (const name of Object.keys(patterns) as Pattern[]) {
   }
   const button = document.createElement("button");
   button.append(preview, name);
-  button.title = `Place a ${name} at random in your color`;
-  button.onclick = () => send({ type: "placePattern", name });
+  button.title = `Drag ${name} onto the grid or click for a random spot`;
+  button.onpointerdown = event => {
+    if (!online || !event.isPrimary || event.button !== 0 || drag || pointer !== undefined) return;
+    button.setPointerCapture(event.pointerId);
+    drag = { button, start: event, name, moved: false };
+  };
+  button.onpointermove = previewDrop;
+  button.onpointerup = event => {
+    if (event.pointerId !== drag?.start.pointerId) return;
+    previewDrop(event);
+    if (board.preview) send({ type: "placeCells", indices: board.preview });
+    else if (!drag.moved) send({ type: "placePattern", name });
+    cancelDrag();
+  };
+  button.onlostpointercapture = cancelDrag;
+  // Keyboard activation has no pointerup.
+  button.onclick = event => {
+    if (event.detail === 0) send({ type: "placePattern", name });
+  };
   document.querySelector("#patterns")!.append(button);
 }
 
@@ -150,7 +209,7 @@ function move(event: PointerEvent) {
 }
 
 canvas.onpointerdown = event => {
-  if (!online || !event.isPrimary || event.button !== 0) return;
+  if (!online || !event.isPrimary || event.button !== 0 || drag) return;
   canvas.setPointerCapture(event.pointerId);
   pointer = event.pointerId;
   board.cursor = undefined;

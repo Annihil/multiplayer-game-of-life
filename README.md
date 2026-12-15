@@ -19,7 +19,7 @@ Open **http://127.0.0.1:3717**. Use `bun run dev` during development for hot rel
 
 1. Choose **Block**. Both tabs should show the same four live cells and the same generation. The block stays still.
 2. In the second tab, click a cell to recolor it, or drag to paint a line. Try three adjacent cells in a straight line to make a Blinker. You can also focus the board, move with the arrow keys and press Space or Enter.
-3. Add a **Blinker** to see an oscillator, or try **Glider** and **Spaceship** to watch patterns travel. Each button drops its shape at a random position in your color. Overlaps and edges can change what happens next.
+3. Drag a **Glider** or **Spaceship** from the toolbar onto the grid. Only you see the preview. Release to place it in your color, or cancel with Escape or by releasing outside the grid. Click or tap any pattern for a random spot.
 4. Close one tab and watch the player count change. Reopen it to see the current world.
 
 The board starts empty and advances once per second, even while you draw. A lone cell dies on the next tick. The grid and full-screen controls affect only your view.
@@ -34,7 +34,7 @@ The board starts empty and advances once per second, even while you draw. A lone
 | [Broadcast](src/server.ts) | Write the live cells into one reusable buffer and publish its used bytes to everyone, including the sender. |
 | [Display](src/render.ts) | Read each cell directly from the binary frame and draw it on a device-pixel-scaled Canvas. Only the server runs the simulation. |
 
-Patterns use [short rows of text](src/patterns.ts) for both the previews and the server’s placement logic. Only `#` cells overwrite the board. The random origin keeps the full shape in bounds.
+Patterns use [short rows of text](src/patterns.ts). A drag centers the shape on the pointer and shifts it inward near the edges so it fits. The client sends the previewed cells in one `placeCells` action on release. A click sends `placePattern` and the server picks a random position. Only `#` cells overwrite the board.
 
 The first click after idle goes out immediately. For the next 50 ms, a set collects unique cells for one batched send. To fill gaps in a fast stroke, the client takes one step per cell along the longer axis and rounds the other coordinate.
 
@@ -128,6 +128,7 @@ I delegated the implementation, artwork, automated tests, CI, Docker setup and d
 - Use composition in TypeScript and avoid OOP.
 - Keep the code clean and minimize boilerplate.
 - Add click-and-drag drawing.
+- Let players drag patterns onto the grid while keeping random placement.
 - Evaluate MessagePack and optimize for a performance-sensitive client.
 
 ## Other work

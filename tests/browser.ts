@@ -55,6 +55,39 @@ test("two tabs synchronize and recover after losing a connection", async ({ page
   await expect.poll(async () => Number(await peer.locator("#generation").textContent())).toBeGreaterThan(generation);
 });
 
+test("dragging a pattern previews locally, cancels outside and drops only once", async ({ page }) => {
+  const connection = page.waitForEvent("websocket");
+  await page.goto("/");
+  const actions: Action[] = [];
+  (await connection).on("framesent", ({ payload }) => actions.push(JSON.parse(String(payload))));
+  const glider = page.getByRole("button", { name: "Glider" });
+  await expect(glider).toBeEnabled();
+  const canvas = page.locator("canvas");
+  const rect = (await canvas.boundingBox())!;
+  const drag = async () => {
+    await glider.hover();
+    await page.mouse.down();
+    await page.mouse.move(rect.x + 2, rect.y + 2, { steps: 4 });
+  };
+  await drag();
+  await expect(glider).toHaveClass(/dragging/);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await drag();
+  await page.mouse.move(rect.x, rect.y - 10);
+  await page.mouse.up();
+  await drag();
+  expect(actions).toHaveLength(0);
+  await page.mouse.up();
+  await glider.click();
+  await glider.press("Enter");
+  await expect.poll(() => actions).toEqual([
+    { type: "placeCells", indices: [1, 98, 192, 193, 194] },
+    { type: "placePattern", name: "Glider" },
+    { type: "placePattern", name: "Glider" },
+  ]);
+});
+
 test("a fast diagonal and a continuous drag paint every cell until release", async ({ page }) => {
   const connection = page.waitForEvent("websocket");
   await page.goto("/");

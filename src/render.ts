@@ -8,6 +8,7 @@ export type Board = {
   snapshot?: Snapshot;
   showGrid: boolean;
   cursor?: { x: number; y: number };
+  preview?: number[];
   color: number;
 };
 
@@ -33,7 +34,11 @@ export function draw(canvas: HTMLCanvasElement, board: Board) {
   }
 
   if (snapshot) forEachCell(snapshot, (index, color) => paint(index % width, Math.floor(index / width), color));
-  if (cursor) {
+  if (board.preview) {
+    ctx.globalAlpha = 0.8;
+    for (const i of board.preview) paint(i % width, Math.floor(i / width), board.color);
+    ctx.globalAlpha = 1;
+  } else if (cursor) {
     ctx.globalAlpha = 0.6;
     paint(cursor.x, cursor.y, board.color);
     ctx.globalAlpha = 1;
