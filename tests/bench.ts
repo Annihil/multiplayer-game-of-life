@@ -1,4 +1,5 @@
 import { createWorld, liveCells, placeCell, tick } from "../src/game";
+import { snapshotEncoder } from "../src/protocol";
 
 const world = createWorld();
 for (let x = 0; x + 1 < world.width; x += 4) {
@@ -9,11 +10,28 @@ for (let x = 0; x + 1 < world.width; x += 4) {
   }
 }
 
-const cells = liveCells(world);
-const snapshot = JSON.stringify({ type: "snapshot", generation: 0, players: 2, cells });
-for (let i = 0; i < 100; i++) tick(world);
-const start = performance.now();
-for (let i = 0; i < 1000; i++) tick(world);
-const elapsed = performance.now() - start;
-console.log(`${world.width}×${world.height}, ${cells.length} live cells, ${snapshot.length} bytes per snapshot`);
-console.log(`${(elapsed / 1000).toFixed(3)} ms per tick (mean of 1,000 ticks)`);
+function measure(name: string, run: () => number) {
+  for (let i = 0; i < 1000; i++) run();
+  const times = new Float64Array(5000);
+  let bytes = 0;
+  for (let i = 0; i < times.length; i++) {
+    const start = Bun.nanoseconds();
+    bytes += run();
+    times[i] = (Bun.nanoseconds() - start) / 1000;
+  }
+  times.sort();
+  const percentile = (p: number) => times[Math.ceil(p * times.length) - 1];
+  const size = bytes ? `, ${bytes / times.length} bytes` : "";
+  console.log(`${name}: p50 ${percentile(0.5)} µs, p99 ${percentile(0.99)} µs${size}`);
+}
+
+const encode = snapshotEncoder(world);
+console.log(`${world.width}×${world.height}, ${liveCells(world).length} live cells`);
+measure("JSON", () => JSON.stringify({
+  type: "snapshot", generation: world.generation, players: 2, cells: liveCells(world),
+}).length);
+measure("Binary", () => encode(2).byteLength);
+measure("Tick", () => {
+  tick(world);
+  return 0;
+});

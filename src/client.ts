@@ -1,5 +1,5 @@
 import { patterns, type Pattern } from "./patterns";
-import type { Action, Update } from "./protocol";
+import { readSnapshot, type Action, type Notice } from "./protocol";
 import { draw, hex, type Board } from "./render";
 
 const canvas = document.querySelector("canvas")!;
@@ -8,7 +8,7 @@ const intro = document.querySelector<HTMLElement>("#intro")!;
 const grid = document.querySelector<HTMLButtonElement>("#grid")!;
 const full = document.querySelector<HTMLButtonElement>("#fullscreen")!;
 const dialog = document.querySelector("dialog")!;
-const board: Board = { width: 96, height: 54, cells: [], showGrid: true, color: 0 };
+const board: Board = { width: 96, height: 54, showGrid: true, color: 0 };
 
 let socket: WebSocket;
 let online = false;
@@ -27,37 +27,40 @@ function setOnline(connected: boolean) {
   }
 }
 
-function receive(update: Update) {
-  if (update.type === "error") {
-    status.textContent = update.message;
+function receive(data: string | ArrayBuffer) {
+  if (typeof data === "string") {
+    const notice: Notice = JSON.parse(data);
+    if (notice.type === "error") {
+      status.textContent = notice.message;
+      return;
+    }
+    board.width = notice.width;
+    board.height = notice.height;
+    board.color = notice.color;
+    document.body.style.setProperty("--player", hex(notice.color));
     return;
   }
-  if (update.type === "welcome") {
-    board.width = update.width;
-    board.height = update.height;
-    board.color = update.color;
-    document.body.style.setProperty("--player", hex(update.color));
-    return;
-  }
+  const snapshot = readSnapshot(data);
   if (!online) setOnline(true);
   retry = 250;
-  status.textContent = `${update.players} online`;
-  document.querySelector("#generation")!.textContent = String(update.generation);
-  document.querySelector("#population")!.textContent = String(update.cells.length);
-  board.cells = update.cells;
-  if (board.cells.length) intro.hidden = true;
+  status.textContent = `${snapshot.players} online`;
+  document.querySelector("#generation")!.textContent = String(snapshot.generation);
+  document.querySelector("#population")!.textContent = String(snapshot.population);
+  board.snapshot = snapshot;
+  if (snapshot.population) intro.hidden = true;
   draw(canvas, board);
 }
 
 function connect() {
   const protocol = location.protocol === "https:" ? "wss" : "ws";
   socket = new WebSocket(`${protocol}://${location.host}/ws`);
+  socket.binaryType = "arraybuffer";
   timeout = setTimeout(reconnect, 8000);
   socket.onclose = reconnect;
   socket.onmessage = event => {
     clearTimeout(timeout);
     timeout = setTimeout(reconnect, 4500);
-    receive(JSON.parse(event.data));
+    receive(event.data);
   };
 }
 
@@ -95,8 +98,11 @@ for (const name of Object.keys(patterns) as Pattern[]) {
 
 const pending = new Set<number>();
 let pointer: number | undefined;
+let nextSend = 0;
 
 function flush() {
+  if (!pending.size) return;
+  nextSend = performance.now() + 50;
   const indices = [...pending];
   pending.clear();
   if (indices.length === 1) {
@@ -121,12 +127,17 @@ function paintTo(to: { x: number; y: number }) {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const steps = Math.max(1, Math.abs(dx), Math.abs(dy));
-  if (!pending.size) setTimeout(flush, 50);
+  const first = pending.size === 0;
   for (let i = 1; i <= steps; i++) {
     const x = Math.round(from.x + dx * i / steps);
     const y = Math.round(from.y + dy * i / steps);
     pending.add(y * board.width + x);
   }
+  // Send the first point immediately, then batch the rest of a continuous stroke.
+  if (!first) return;
+  const wait = nextSend - performance.now();
+  if (wait > 0) setTimeout(flush, wait);
+  else flush();
 }
 
 function move(event: PointerEvent) {

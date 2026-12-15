@@ -1,9 +1,11 @@
+import { forEachCell, type Snapshot } from "./protocol";
+
 export const hex = (rgb: number) => "#" + rgb.toString(16).padStart(6, "0");
 
 export type Board = {
   width: number;
   height: number;
-  cells: [number, number][];
+  snapshot?: Snapshot;
   showGrid: boolean;
   cursor?: { x: number; y: number };
   color: number;
@@ -11,7 +13,7 @@ export type Board = {
 
 export function draw(canvas: HTMLCanvasElement, board: Board) {
   const ctx = canvas.getContext("2d")!;
-  const { width, height, cells, cursor, showGrid } = board;
+  const { width, height, snapshot, cursor, showGrid } = board;
   const dx = canvas.width / width;
   const dy = canvas.height / height;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -30,7 +32,7 @@ export function draw(canvas: HTMLCanvasElement, board: Board) {
     ctx.fillRect(left, top, Math.floor((x + 1) * dx) - left, Math.floor((y + 1) * dy) - top);
   }
 
-  for (const [index, color] of cells) paint(index % width, Math.floor(index / width), color);
+  if (snapshot) forEachCell(snapshot, (index, color) => paint(index % width, Math.floor(index / width), color));
   if (cursor) {
     ctx.globalAlpha = 0.6;
     paint(cursor.x, cursor.y, board.color);

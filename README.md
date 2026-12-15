@@ -31,12 +31,12 @@ The board starts empty and advances once per second, even while you draw. A lone
 | [Input](src/client.ts) | Convert the pointer position to grid coordinates. Send one `placeCell` action or a batch of cell indices during a drag. |
 | [Server](src/server.ts) | Validate the action and apply the connection’s color. Process edits and ticks in arrival order. The last edit to a cell wins. |
 | [World](src/game.ts) | Write a packed integer at `y * width + x`. The low 24 bits hold RGB. Bit 24 distinguishes a live black cell from an empty one. |
-| [Broadcast](src/server.ts) | Serialize all live cells once, then call `server.publish` on the world topic. The sender receives the same snapshot as everyone else. |
-| [Display](src/render.ts) | Draw the snapshot on a device-pixel-scaled Canvas. Only the server runs the simulation. |
+| [Broadcast](src/server.ts) | Write the live cells into one reusable buffer and publish its used bytes to everyone, including the sender. |
+| [Display](src/render.ts) | Read each cell directly from the binary frame and draw it on a device-pixel-scaled Canvas. Only the server runs the simulation. |
 
 Patterns use [short rows of text](src/patterns.ts) for both the previews and the server’s placement logic. Only `#` cells overwrite the board. The random origin keeps the full shape in bounds.
 
-For fast strokes, the client fills in gaps between pointer positions by taking one step per cell along the longer axis and rounding the other coordinate. A set collects unique cells for 50 ms at a time, so a long drag can cross many cells without sending a message for each one.
+The first click after idle goes out immediately. For the next 50 ms, a set collects unique cells for one batched send. To fill gaps in a fast stroke, the client takes one step per cell along the longer axis and rounds the other coordinate.
 
 ### How a generation works
 
@@ -50,7 +50,7 @@ The engine uses plain data and functions. It has no networking, rendering or tim
 
 ### Network contract
 
-One Bun process serves the page, `GET /health` and WebSockets at `/ws`. Bun’s built-in pub/sub fits one shared world and avoids an extra runtime dependency. The browser uses the standard WebSocket API. The [protocol](src/protocol.ts) is JSON.
+One Bun process serves the page, `GET /health` and WebSockets at `/ws`. Bun’s built-in pub/sub fits one shared world and avoids an extra runtime dependency. The [protocol](src/protocol.ts) uses JSON text frames for actions and notices. These messages stay easy to inspect in browser dev tools.
 
 | Direction | Example |
 | --- | --- |
@@ -58,10 +58,11 @@ One Bun process serves the page, `GET /health` and WebSockets at `/ws`. Bun’s 
 | Browser → server | `{"type":"placeCells","indices":[391,392,393]}` |
 | Browser → server | `{"type":"placePattern","name":"Glider"}` |
 | Server → browser | `{"type":"welcome","color":7862008,"width":96,"height":54}` |
-| Server → browser | `{"type":"snapshot","generation":8,"players":2,"cells":[[391,7862008]]}` |
 | Server → browser | `{"type":"error","message":"Invalid action"}` |
 
-- Every connection gets a random hue with fixed saturation and lightness. Colors may repeat. Each snapshot contains `[index, rgb]` pairs, one per live cell. Population is the array length.
+Each binary frame is a complete snapshot. The first eight bytes hold the generation and online count as two big-endian unsigned 32-bit integers. Each live cell then takes five bytes, a big-endian unsigned 16-bit index followed by red, green and blue. Population is `(byteLength - 8) / 5`. This limits the board to 65,536 positions. Reload older clients when upgrading from the JSON-only protocol.
+
+- Every connection gets a random hue with fixed saturation and lightness. Colors may repeat.
 - The server publishes after edits, ticks, joins and departures. Clients can replace their entire view in one step, including after missed updates.
 - A closed connection or 4.5 seconds of silence after a message disables input. Reconnection starts after 250 ms and backs off to 5 seconds. Each attempt has 8 seconds to receive a message. A new snapshot re-enables input. Offline edits are discarded.
 - Input is limited to 4,096 bytes per message, 512 cells per batch and 30 messages per connection per generation. The server validates the entire batch before painting. It rejects malformed actions and closes the socket on oversized messages or excess traffic.
@@ -101,7 +102,17 @@ Run one replica. **Restarting the process clears the grid.** Multiple replicas w
 
 A full pass costs O(width × height) time and space. The two cell buffers use 41,472 bytes at the default size. A dense scan keeps the code short and the cost predictable for this board.
 
-On a Ryzen 9 9950X3D running Bun 1.4.5 on Windows, [the benchmark](tests/bench.ts) averaged **0.059 ms per tick** over 1,000 ticks after warmup with 1,344 live cells in stable blocks. One JSON snapshot was **21,216 bytes** before framing. The timing covers simulation only.
+The server used to allocate an array for each live cell before serializing the list to JSON. The binary encoder scans the same board and writes directly into a reusable buffer. The client reads the frame with a `DataView`. This saves **68% of the snapshot bytes** on the benchmark board and removes the temporary per-cell arrays on both ends.
+
+Run `bun run bench` to compare both paths. Here are the ranges from three runs on a Ryzen 9 9950X3D with Bun 1.4.5 on Windows, using 1,344 live cells in stable blocks. Each run warms up for 1,000 iterations and measures 5,000 individual operations.
+
+| Operation | Median | 99th percentile | Payload |
+| --- | ---: | ---: | ---: |
+| Scan and encode JSON | 30.5–30.6 µs | 484–514 µs | 21,216 B |
+| Scan and encode binary | 2.7–2.8 µs | 2.8–2.9 µs | 6,728 B |
+| Advance one generation | 54.4–55.1 µs | 58.1–60.2 µs | — |
+
+These are local microbenchmarks. They exclude WebSocket framing, network transit and drawing. A separate Chrome loopback check of 50 isolated clicks measured a median of 63.1 ms from pointer down to processing the next snapshot before the change and 1.1 ms afterwards. Most of that improvement came from removing the initial batching delay. The browser measurement ends before display presentation.
 
 Full snapshots simplify recovery, but each edit sends another copy to every player. For more players, measure outbound traffic first, batch edits and send changed cells between periodic snapshots. For much larger sparse boards, track active regions. Persistent worlds and separate rooms are outside this take-home.
 
@@ -117,6 +128,7 @@ I delegated the implementation, artwork, automated tests, CI, Docker setup and d
 - Use composition in TypeScript and avoid OOP.
 - Keep the code clean and minimize boilerplate.
 - Add click-and-drag drawing.
+- Evaluate MessagePack and optimize for a performance-sensitive client.
 
 ## Other work
 

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import type { Update } from "../src/protocol";
+import { forEachCell, readSnapshot, type Notice } from "../src/protocol";
 import { startServer } from "../src/server";
+
+type Update = Notice | { type: "snapshot"; players: number; generation: number; cells: [number, number][] };
 
 let server: ReturnType<typeof startServer>;
 beforeEach(() => { server = startServer(0); });
@@ -11,7 +13,14 @@ function connect() {
   url.protocol = "ws:";
   const socket = new WebSocket(url);
   const messages: Update[] = [];
-  socket.onmessage = (event) => messages.push(JSON.parse(event.data));
+  socket.binaryType = "arraybuffer";
+  socket.onmessage = ({ data }) => {
+    if (typeof data === "string") return messages.push(JSON.parse(data));
+    const snapshot = readSnapshot(data);
+    const cells: [number, number][] = [];
+    forEachCell(snapshot, (index, color) => cells.push([index, color]));
+    messages.push({ type: "snapshot", generation: snapshot.generation, players: snapshot.players, cells });
+  };
   return { socket, messages };
 }
 

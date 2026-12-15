@@ -1,9 +1,9 @@
 import page from "./index.html";
-import { createWorld, liveCells, placeCell, tick } from "./game";
+import { createWorld, placeCell, tick } from "./game";
 import { patterns, placePattern } from "./patterns";
-import type { Action, Update } from "./protocol";
+import { snapshotEncoder, type Action, type Notice } from "./protocol";
 
-const encode = (update: Update) => JSON.stringify(update);
+const encode = (notice: Notice) => JSON.stringify(notice);
 
 function parseAction(message: string | Buffer, width: number, height: number): Action | undefined {
   if (typeof message !== "string") return;
@@ -29,13 +29,11 @@ function parseAction(message: string | Buffer, width: number, height: number): A
 
 export function startServer(port: number, world = createWorld()) {
   const { width, height } = world;
+  const snapshot = snapshotEncoder(world);
   let players = 0;
 
   function broadcast() {
-    if (!players) return;
-    server.publish("world", encode({
-      type: "snapshot", generation: world.generation, players, cells: liveCells(world),
-    }));
+    if (players) server.publish("world", snapshot(players));
   }
 
   const server = Bun.serve({
