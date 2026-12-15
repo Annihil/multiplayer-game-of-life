@@ -107,9 +107,16 @@ Full snapshots simplify recovery, but each edit sends another copy to every play
 
 ## AI usage
 
-The candidate proposed Bun, chose a custom engine and Canvas, and required concise TypeScript using composition. OpenAI Codex (GPT-6) read the brief with the PDF skill, compared transport options, proposed the design and implemented the code, tests, artwork, CI and documentation. Codex used PowerShell, Git, Bun and Playwright to check the work and reviewed rendered screenshots. Local verification covered the production bundle. Docker verification is configured in CI.
+I used OpenAI Codex (GPT-6) and its PDF skill to review the brief and plan the application. I chose Bun for its built-in WebSocket support and a custom simulation engine with Canvas rendering. I asked Codex to keep the TypeScript concise so I could explain the code in a walkthrough.
 
-Key prompts included “what do you think of bun instead of nodejs?”, “what game engine are we going to use?”, “please do not use OOP in TS, use composition”, “Implement the plan.” and “i believe we should add click and drag”.
+I delegated the implementation, artwork, automated tests, CI, Docker setup and documentation to Codex. During playtesting, I found that a single cell often died before I could place its neighbors, so I asked Codex to add drag-to-draw.
+
+### Key prompts (paraphrased)
+
+- Use Bun for the server.
+- Use composition in TypeScript and avoid OOP.
+- Keep the code clean and minimize boilerplate.
+- Add click-and-drag drawing.
 
 ## Other work
 
