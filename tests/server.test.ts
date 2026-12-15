@@ -1,0 +1,60 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import type { Update } from "../src/protocol";
+import { startServer } from "../src/server";
+
+let server: ReturnType<typeof startServer>;
+beforeEach(() => { server = startServer(0); });
+afterEach(() => server.stop());
+
+function connect() {
+  const url = new URL("/ws", server.url);
+  url.protocol = "ws:";
+  const socket = new WebSocket(url);
+  const messages: Update[] = [];
+  socket.onmessage = (event) => messages.push(JSON.parse(event.data));
+  return { socket, messages };
+}
+
+const waitFor = async (condition: () => boolean) => {
+  const deadline = Date.now() + 3000;
+  while (!condition()) {
+    if (Date.now() >= deadline) throw new Error("Timed out waiting for server update");
+    await Bun.sleep(10);
+  }
+};
+
+test("bad input leaves the board untouched and the connection usable", async () => {
+  const { socket, messages } = connect();
+  await waitFor(() => messages.length >= 2);
+  const invalid = [
+    "{", "null", '{"type":"placeCell","x":96,"y":0}',
+    '{"type":"placeCell","x":0,"y":0.5}', '{"type":"placePattern","name":"constructor"}',
+  ];
+  for (const message of invalid) socket.send(message);
+  await waitFor(() => messages.filter(m => m.type === "error").length === invalid.length);
+  socket.send(JSON.stringify({ type: "placePattern", name: "Block" }));
+  await waitFor(() => messages.some(m => m.type === "snapshot" && m.cells.length === 4));
+});
+
+test("edits reach both clients and a reconnect receives the latest generation", async () => {
+  const a = connect();
+  const b = connect();
+  await waitFor(() => b.messages.length >= 2 && a.messages.length >= 2);
+  const welcome = a.messages[0];
+  if (welcome.type !== "welcome") throw new Error("Missing welcome");
+  a.socket.send(JSON.stringify({ type: "placeCell", x: 1, y: 1, color: 0 }));
+  const placed = (m: Update) => m.type === "snapshot" && m.cells.length === 1;
+  await waitFor(() => a.messages.some(placed) && b.messages.some(placed));
+  expect(b.messages.find(placed)).toEqual(a.messages.find(placed));
+  expect(a.messages.find(placed)).toMatchObject({ cells: [[97, welcome.color]], players: 2 });
+
+  b.socket.close();
+  await waitFor(() => a.messages.some(m => m.type === "snapshot" && m.players === 1 && m.generation > 0));
+  a.socket.send(JSON.stringify({ type: "placePattern", name: "Block" }));
+  await waitFor(() => a.messages.some(m => m.type === "snapshot" && m.cells.length === 4));
+  const rejoined = connect();
+  await waitFor(() => rejoined.messages.length >= 2 && a.messages.some(m =>
+    m.type === "snapshot" && m.players === 2 && m.cells.length === 4));
+  expect(a.messages).toContainEqual(rejoined.messages[1]);
+  expect(rejoined.messages[1]).toMatchObject({ players: 2, type: "snapshot" });
+});
