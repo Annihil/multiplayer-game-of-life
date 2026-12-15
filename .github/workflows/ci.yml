@@ -1,0 +1,30 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun test
+      - run: bunx playwright install --with-deps chromium firefox webkit
+      - run: bun run e2e
+      - name: Build and smoke-test the container
+        run: |
+          docker build -t lifegrid .
+          docker run -d --name game -p 127.0.0.1:3000:3000 lifegrid
+          curl --fail --retry 5 --retry-connrefused http://127.0.0.1:3000/health
+          curl --fail http://127.0.0.1:3000/ | grep -q Lifegrid

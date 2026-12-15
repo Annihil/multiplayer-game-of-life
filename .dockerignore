@@ -1,0 +1,6 @@
+*
+!src/
+!package.json
+!bun.lock
+!tsconfig.json
+!docs/geist-license.txt

@@ -1,0 +1,15 @@
+FROM oven/bun:1.4.5 AS build
+WORKDIR /app
+COPY package.json bun.lock tsconfig.json ./
+RUN bun install --frozen-lockfile
+COPY src ./src
+RUN bun run build
+
+FROM oven/bun:1.4.5
+WORKDIR /app
+COPY --from=build /app/dist/ ./
+COPY docs/geist-license.txt ./
+ENV NODE_ENV=production
+USER bun
+EXPOSE 3000
+CMD ["bun", "server.js"]
