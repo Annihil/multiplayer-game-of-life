@@ -4,6 +4,25 @@ A multiplayer Conway’s Game of Life. Open two tabs to the same server and pain
 
 ![Three players sharing a zoomed grid with a live population chart and four pattern controls](docs/multiplayer.png)
 
+## Architecture
+
+One Bun process advances the live grid once per second. Each browser tab draws a local copy and keeps sketches private until the player places them.
+
+```mermaid
+flowchart LR
+    accTitle: Lifegrid application architecture
+    accDescr: Browser tabs exchange actions and board updates with one Bun server. Both sides import the same game rules and protocol.
+    Browser["Browser tab · client/<br/>Canvas and local grid"]
+    Server["Bun · server/<br/>Live grid and clock"]
+    Shared["shared/<br/>Life rules, patterns<br/>and protocol"]
+    Browser -->|JSON actions| Server
+    Server -->|Binary updates| Browser
+    Browser -. imports .-> Shared
+    Server -. imports .-> Shared
+```
+
+Bun bundles [client/index.html](client/index.html) and its assets with the server. The browser reuses the [Life engine](shared/game.ts) for pattern previews. Live edits and board updates travel over [one WebSocket per tab](#system-flow-and-recovery).
+
 ## Project structure
 
 | Directory | Responsibility | Start here |
@@ -13,8 +32,6 @@ A multiplayer Conway’s Game of Life. Open two tabs to the same server and pain
 | [server/](server/) | HTTP, multiplayer sessions and the authoritative simulation clock | [index.ts](server/index.ts) runs the service. [actions.ts](server/actions.ts) validates and applies player edits. |
 | [shared/](shared/) | Platform-independent code used by both sides | [game.ts](shared/game.ts) defines the rules, [patterns.ts](shared/patterns.ts) defines the shapes and [protocol.ts](shared/protocol.ts) defines messages and binary frames. |
 | [tests/](tests/) | Engine, protocol, server and browser tests plus benchmarks | [browser.ts](tests/browser.ts) exercises the app. [bench.ts](tests/bench.ts) compares implementations. |
-
-The server imports [client/index.html](client/index.html) so Bun can bundle the browser assets into one deployment. Only the server advances the shared world. The browser uses the same engine for local pattern previews.
 
 ## Run locally
 
@@ -117,9 +134,39 @@ The server compares `6 × changes` with `5 × population` before encoding. A sta
 
 Clearing resets both simulation buffers and the active frontier. The server advances the sequence and publishes a nine-byte empty snapshot, which replaces the board on every client. Clearing an already empty grid has no effect.
 
+### System flow and recovery
+
+Both tabs start with a stable Block. Player A adds an isolated cell that dies on the next tick. To illustrate [how the client recovers](client/connection.ts), suppose tab B skips the first update.
+
+```mermaid
+sequenceDiagram
+    accTitle: A shared edit and a private resync
+    accDescr: Tab B misses update 41, detects the gap on update 42 and requests a snapshot. Tab A continues playing.
+    participant A as Tab A
+    participant S as Bun server
+    participant B as Tab B
+    Note over A,B: Both tabs have sequence 40 at generation 12
+    A->>S: placeCell
+    Note over S: Validate and paint the cell
+    S-->>A: Delta 41 · Cell added
+    S--xB: Delta 41 · Skipped
+    Note over S: Tick to generation 13
+    S-->>A: Delta 42 · Cell removed
+    S-->>B: Delta 42 · Cell removed
+    Note over B: Expected 41, received 42
+    B->>S: resync
+    Note over B: Pause input
+    S-->>B: Private snapshot 42
+    Note over B: Replace grid and resume input
+```
+
+Tab B keeps its connection and color. Its private snapshot uses the current sequence, so tab A can receive update 43 without a gap.
+
+### Connection behavior
+
 - Every connection gets a random hue with fixed saturation and lightness. Colors may repeat.
 - Joining or reconnecting gets a private snapshot at the current sequence. Player counts travel separately. Neither changes the shared sequence.
-- A sequence gap or invalid frame pauses input and triggers one `resync` request. The browser ignores further deltas until a complete snapshot restores the grid. This keeps the same connection and color.
+- A sequence gap or invalid frame triggers one `resync` request. The browser ignores further deltas until a complete snapshot restores the grid.
 - A closed socket or 4.5 seconds without a valid board frame triggers reconnection. Retries start after 250 ms and back off to 5 seconds. Each attempt has 8 seconds to obtain a snapshot. Offline edits are discarded.
 - Input is limited to 4,096 bytes per message, 512 cells per batch and 30 messages per connection per generation. The server validates the entire batch before painting. It rejects malformed actions and closes the socket on oversized messages or excess traffic.
 
