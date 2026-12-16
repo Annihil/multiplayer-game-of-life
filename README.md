@@ -240,6 +240,10 @@ Encoding times use a prepared set of changes and exclude simulation, WebSocket f
 
 Each player still receives every shared update. For much larger sparse boards, split the world into active regions and subscribe players to the regions they can see. Persistent worlds and separate rooms are outside this take-home.
 
+## What I’d do with more time
+
+**Color blending.** Compare the specified sRGB channel averaging with perceptual blending in Oklab, evaluating visual quality against the additional CPU cost per birth.
+
 ## AI usage
 
 I used OpenAI Codex (GPT-6) and its PDF skill to review the brief and plan the application. I chose Bun for its built-in WebSocket support and a custom simulation engine with Canvas rendering. I asked Codex to keep the TypeScript concise so I could explain the code in a walkthrough.
