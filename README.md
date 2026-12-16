@@ -169,6 +169,7 @@ Tab B keeps its connection and color. Its private snapshot uses the current sequ
 - Every connection gets a random hue with fixed saturation and lightness. Colors may repeat.
 - Joining or reconnecting gets a private snapshot at the current sequence. Player counts travel separately. Neither changes the shared sequence.
 - A sequence gap or invalid frame triggers one `resync` request. The browser ignores further deltas until a complete snapshot restores the grid.
+- With `closeOnBackpressureLimit: true`, Bun disconnects a slow client when unsent updates reach the server’s [per-connection buffer limit](https://bun.com/reference/bun/WebSocketHandler). This frees server memory at the cost of a pause for that player. Their browser reconnects and resumes from a fresh snapshot.
 - A closed socket or 4.5 seconds without a valid board frame triggers reconnection. Retries start after 250 ms and back off to 5 seconds. Each attempt has 8 seconds to obtain a snapshot. Offline edits are discarded.
 - Input is limited to 4,096 bytes per message, 512 cells per batch and 30 messages per connection per generation. The server validates the entire batch before painting. It rejects malformed actions and closes the socket on oversized messages or excess traffic.
 
