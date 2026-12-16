@@ -1,8 +1,9 @@
-const ALIVE = 1 << 24;
+export const ALIVE = 1 << 24;
 
 export function createWorld(width = 96, height = 54) {
   return {
-    width, height, generation: 0,
+    width, height, generation: 0, population: 0,
+    changed: [] as number[],
     cells: new Uint32Array(width * height),
     next: new Uint32Array(width * height),
   };
@@ -11,7 +12,12 @@ export function createWorld(width = 96, height = 54) {
 export type World = ReturnType<typeof createWorld>;
 
 export function placeCell(world: World, x: number, y: number, rgb: number) {
-  world.cells[y * world.width + x] = ALIVE | rgb;
+  const index = y * world.width + x;
+  const state = ALIVE | rgb;
+  if (world.cells[index] === state) return;
+  if (!world.cells[index]) world.population++;
+  world.cells[index] = state;
+  world.changed.push(index);
 }
 
 function evolve({ width, height, cells }: World, x: number, y: number) {
@@ -37,18 +43,25 @@ function evolve({ width, height, cells }: World, x: number, y: number) {
 }
 
 export function tick(world: World) {
-  const { cells, next, width, height } = world;
+  const { cells, next, width, height, changed } = world;
+  changed.length = 0;
+  let population = 0;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      next[y * width + x] = evolve(world, x, y);
+      const index = y * width + x;
+      const state = evolve(world, x, y);
+      next[index] = state;
+      if (state) population++;
+      if (state !== cells[index]) changed.push(index);
     }
   }
   world.cells = next;
   world.next = cells;
+  world.population = population;
   world.generation++;
 }
 
-export function liveCells({ cells }: World) {
+export function liveCells({ cells }: Pick<World, "cells">) {
   const live: [index: number, rgb: number][] = [];
   for (let i = 0; i < cells.length; i++) {
     if (cells[i]) live.push([i, cells[i] & 0xffffff]);

@@ -1,5 +1,58 @@
 import { test, expect, type WebSocketRoute } from "@playwright/test";
-import type { Action } from "../src/protocol";
+import { createWorld, placeCell, tick } from "../src/game";
+import { frameEncoder, type Action } from "../src/protocol";
+
+test("incremental drawing clears deaths and waits for a snapshot after a gap", async ({ page }) => {
+  const world = createWorld(8, 8);
+  const frame = frameEncoder(world);
+  for (const x of [0, 1]) for (const y of [0, 1]) placeCell(world, x, y, 0xff0000);
+  const actions: Action[] = [];
+  let link: WebSocketRoute;
+  await page.routeWebSocket("**/ws", route => {
+    link = route;
+    route.onMessage(data => actions.push(JSON.parse(String(data))));
+    route.send(JSON.stringify({ type: "welcome", width: 8, height: 8, color: 0xff0000 }));
+    route.send(JSON.stringify({ type: "presence", players: 1 }));
+    route.send(Buffer.from(frame(0, true)));
+  });
+  await page.goto("/");
+  const population = page.locator("#population");
+  const block = page.getByRole("button", { name: "Block" });
+  const pixel = (x: number, y: number) => page.evaluate(([x, y]) => {
+    const canvas = document.querySelector("canvas")!;
+    const ctx = canvas.getContext("2d")!;
+    return [...ctx.getImageData((x + 0.5) * canvas.width / 8, (y + 0.5) * canvas.height / 8, 1, 1).data];
+  }, [x, y]);
+  await expect(population).toHaveText("4");
+  world.changed.length = 0;
+  placeCell(world, 5, 5, 0x00ff00);
+  link!.send(Buffer.from(frame(1)));
+  await expect(population).toHaveText("5");
+  expect(await pixel(5, 5)).toEqual([0, 255, 0, 255]);
+  tick(world);
+  link!.send(Buffer.from(frame(2)));
+  await expect(population).toHaveText("4");
+  expect(await pixel(5, 5)).toEqual([0, 0, 0, 0]);
+
+  // Lose update 3, then deliver two more deltas while the server is answering.
+  world.changed.length = 0;
+  placeCell(world, 0, 0, 0);
+  tick(world);
+  link!.send(Buffer.from(frame(4)));
+  await expect(block).toBeDisabled();
+  tick(world);
+  link!.send(Buffer.from(frame(5)));
+  await expect.poll(() => actions).toEqual([{ type: "resync" }]);
+  expect(await pixel(0, 0)).toEqual([255, 0, 0, 255]);
+  link!.send(Buffer.from(frame(5, true)));
+  await expect(block).toBeEnabled();
+  expect(await pixel(0, 0)).toEqual([0, 0, 0, 255]);
+  world.changed.length = 0;
+  placeCell(world, 0, 0, 0x123456);
+  link!.send(Buffer.from(frame(6)));
+  await expect.poll(() => pixel(0, 0)).toEqual([18, 52, 86, 255]);
+  expect(actions).toHaveLength(1);
+});
 
 test("controls and grid coordinates work after resizing", async ({ page }) => {
   const connection = page.waitForEvent("websocket");

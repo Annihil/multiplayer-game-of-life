@@ -1,7 +1,7 @@
 import page from "./index.html";
 import { createWorld, placeCell, tick } from "./game";
 import { patterns, placePattern } from "./patterns";
-import { snapshotEncoder, type Action, type Notice } from "./protocol";
+import { frameEncoder, type Action, type Notice } from "./protocol";
 
 const encode = (notice: Notice) => JSON.stringify(notice);
 
@@ -13,6 +13,7 @@ function parseAction(message: string | Buffer, width: number, height: number): A
   } catch {
     return;
   }
+  if (action?.type === "resync") return action;
   if (action?.type === "placeCell") {
     const { x, y } = action;
     if (Number.isInteger(x) && x >= 0 && x < width &&
@@ -29,11 +30,17 @@ function parseAction(message: string | Buffer, width: number, height: number): A
 
 export function startServer(port: number, world = createWorld()) {
   const { width, height } = world;
-  const snapshot = snapshotEncoder(world);
+  const frame = frameEncoder(world);
+  let sequence = 0;
   let players = 0;
 
   function broadcast() {
-    if (players) server.publish("world", snapshot(players));
+    sequence = (sequence + 1) >>> 0;
+    if (players) server.publish("world", frame(sequence));
+  }
+
+  function presence() {
+    server.publish("world", encode({ type: "presence", players }));
   }
 
   const server = Bun.serve({
@@ -58,8 +65,9 @@ export function startServer(port: number, world = createWorld()) {
       open(ws) {
         players++;
         ws.send(encode({ type: "welcome", color: ws.data.color, width, height }));
+        ws.send(frame(sequence, true));
         ws.subscribe("world");
-        broadcast();
+        presence();
       },
       message(ws, message) {
         const player = ws.data;
@@ -73,6 +81,11 @@ export function startServer(port: number, world = createWorld()) {
           ws.send(encode({ type: "error", message: "Invalid action" }));
           return;
         }
+        if (action.type === "resync") {
+          ws.send(frame(sequence, true));
+          return;
+        }
+        world.changed.length = 0;
         if (action.type === "placeCells") {
           for (const i of action.indices) placeCell(world, i % width, Math.floor(i / width), player.color);
         } else if (action.type === "placeCell") {
@@ -80,11 +93,11 @@ export function startServer(port: number, world = createWorld()) {
         } else {
           placePattern(world, action.name, player.color);
         }
-        broadcast();
+        if (world.changed.length) broadcast();
       },
       close() {
         players--;
-        broadcast();
+        presence();
       },
     },
   });

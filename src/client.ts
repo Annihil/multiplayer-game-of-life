@@ -1,5 +1,5 @@
 import { patternCells, patterns, type Pattern } from "./patterns";
-import { readSnapshot, type Action, type Notice } from "./protocol";
+import { applyFrame, createReplica, type Action, type Notice } from "./protocol";
 import { draw, hex, type Board } from "./render";
 
 const canvas = document.querySelector("canvas")!;
@@ -8,10 +8,11 @@ const intro = document.querySelector<HTMLElement>("#intro")!;
 const grid = document.querySelector<HTMLButtonElement>("#grid")!;
 const full = document.querySelector<HTMLButtonElement>("#fullscreen")!;
 const dialog = document.querySelector("dialog")!;
-const board: Board = { width: 96, height: 54, showGrid: true, color: 0 };
+const board: Board = { width: 0, height: 0, state: createReplica(0), showGrid: true, color: 0 };
 
 let socket: WebSocket;
 let online = false;
+let players = 0;
 let retry = 250;
 let timeout: ReturnType<typeof setTimeout>;
 
@@ -34,21 +35,35 @@ function receive(data: string | ArrayBuffer) {
       status.textContent = notice.message;
       return;
     }
+    if (notice.type === "presence") {
+      players = notice.players;
+      if (online) status.textContent = `${players} online`;
+      return;
+    }
     board.width = notice.width;
     board.height = notice.height;
+    board.state = createReplica(board.width * board.height);
     board.color = notice.color;
     document.body.style.setProperty("--player", hex(notice.color));
     return;
   }
-  const snapshot = readSnapshot(data);
+  const changes = applyFrame(board.state, data);
+  if (changes === undefined) {
+    if (online) {
+      send({ type: "resync" });
+      pauseInput("Syncing");
+    }
+    return;
+  }
+  clearTimeout(timeout);
+  timeout = setTimeout(reconnect, 4500);
   if (!online) setOnline(true);
   retry = 250;
-  status.textContent = `${snapshot.players} online`;
-  document.querySelector("#generation")!.textContent = String(snapshot.generation);
-  document.querySelector("#population")!.textContent = String(snapshot.population);
-  board.snapshot = snapshot;
-  if (snapshot.population) intro.hidden = true;
-  draw(canvas, board);
+  status.textContent = `${players} online`;
+  document.querySelector("#generation")!.textContent = String(board.state.generation);
+  document.querySelector("#population")!.textContent = String(board.state.population);
+  if (board.state.population) intro.hidden = true;
+  if (changes === "all" || changes.length) draw(canvas, board, changes);
 }
 
 function connect() {
@@ -57,11 +72,18 @@ function connect() {
   socket.binaryType = "arraybuffer";
   timeout = setTimeout(reconnect, 8000);
   socket.onclose = reconnect;
-  socket.onmessage = event => {
-    clearTimeout(timeout);
-    timeout = setTimeout(reconnect, 4500);
-    receive(event.data);
-  };
+  socket.onmessage = event => receive(event.data);
+}
+
+function pauseInput(message: string) {
+  cancelDrag();
+  setOnline(false);
+  status.textContent = message;
+  board.state.sequence = undefined;
+  pending.clear();
+  pointer = undefined;
+  board.cursor = undefined;
+  draw(canvas, board);
 }
 
 // A silent socket can take much longer than a few missed ticks to report a close.
@@ -69,13 +91,7 @@ function reconnect() {
   clearTimeout(timeout);
   socket.onmessage = socket.onclose = null;
   socket.close();
-  cancelDrag();
-  setOnline(false);
-  status.textContent = "Reconnecting";
-  pending.clear();
-  pointer = undefined;
-  board.cursor = undefined;
-  draw(canvas, board);
+  pauseInput("Reconnecting");
   setTimeout(connect, retry);
   retry = Math.min(5000, retry * 2);
 }
@@ -245,13 +261,13 @@ canvas.onkeydown = event => {
 new ResizeObserver(() => {
   canvas.width = Math.round(canvas.clientWidth * devicePixelRatio);
   canvas.height = Math.round(canvas.clientHeight * devicePixelRatio);
-  draw(canvas, board);
+  draw(canvas, board, "all");
 }).observe(canvas);
 
 grid.onclick = () => {
   board.showGrid = !board.showGrid;
   grid.setAttribute("aria-pressed", String(board.showGrid));
-  draw(canvas, board);
+  draw(canvas, board, "all");
 };
 full.hidden = !document.fullscreenEnabled;
 document.onfullscreenchange = () => {

@@ -1,5 +1,5 @@
 import { createWorld, liveCells, placeCell, tick } from "../src/game";
-import { snapshotEncoder } from "../src/protocol";
+import { frameEncoder } from "../src/protocol";
 
 const world = createWorld();
 for (let x = 0; x + 1 < world.width; x += 4) {
@@ -25,12 +25,22 @@ function measure(name: string, run: () => number) {
   console.log(`${name}: p50 ${percentile(0.5)} µs, p99 ${percentile(0.99)} µs${size}`);
 }
 
-const encode = snapshotEncoder(world);
+const encode = frameEncoder(world);
 console.log(`${world.width}×${world.height}, ${liveCells(world).length} live cells`);
 measure("JSON", () => JSON.stringify({
   type: "snapshot", generation: world.generation, players: 2, cells: liveCells(world),
 }).length);
-measure("Binary", () => encode(2).byteLength);
+measure("Full snapshot", () => encode(2, true).byteLength);
+world.changed.length = 0;
+measure("Stable generation header", () => encode(2).byteLength);
+placeCell(world, 0, 0, 0xff0000);
+measure("One changed cell", () => encode(2).byteLength);
+for (let y = 0; y < 2; y++) {
+  for (let x = 0; x < world.width; x++) {
+    if (x % 4 < 2) placeCell(world, x, y, 0xff0000);
+  }
+}
+measure("96 changed cells", () => encode(2).byteLength);
 measure("Tick", () => {
   tick(world);
   return 0;

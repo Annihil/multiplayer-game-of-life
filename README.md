@@ -31,8 +31,8 @@ The board starts empty and advances once per second, even while you draw. A lone
 | [Input](src/client.ts) | Convert the pointer position to grid coordinates. Send one `placeCell` action or a batch of cell indices during a drag. |
 | [Server](src/server.ts) | Validate the action and apply the connection’s color. Process edits and ticks in arrival order. The last edit to a cell wins. |
 | [World](src/game.ts) | Write a packed integer at `y * width + x`. The low 24 bits hold RGB. Bit 24 distinguishes a live black cell from an empty one. |
-| [Broadcast](src/server.ts) | Write the live cells into one reusable buffer and publish its used bytes to everyone, including the sender. |
-| [Display](src/render.ts) | Read each cell directly from the binary frame and draw it on a device-pixel-scaled Canvas. Only the server runs the simulation. |
+| [Broadcast](src/server.ts) | Encode the changed cells or a full snapshot, whichever takes fewer bytes. Publish once to all players, including the sender. |
+| [Display](src/render.ts) | Apply the update to a local copy of the grid. Repaint changed cells and restore the cells under cursor and pattern previews. |
 
 Patterns use [short rows of text](src/patterns.ts). A drag centers the shape on the pointer and shifts it inward near the edges so it fits. The client sends the previewed cells in one `placeCells` action on release. A click sends `placePattern` and the server picks a random position. Only `#` cells overwrite the board.
 
@@ -40,7 +40,7 @@ The first click after idle goes out immediately. For the next 50 ms, a set colle
 
 ### How a generation works
 
-`tick` reads the current buffer and writes every result into a second buffer. Swapping the buffers after the entire pass makes each change simultaneous. Cells outside the finite 96 × 54 grid count as dead.
+`tick` reads the current buffer and writes every result into a second buffer. It records each index whose packed state changed and counts the new population in the same pass. Swapping the buffers after the entire pass makes each change simultaneous. Cells outside the finite 96 × 54 grid count as dead.
 
 - Two live neighbors preserve the current state.
 - Three keep a live cell’s color or revive a dead cell using the three neighbors’ average. Each RGB channel is rounded independently. Red, green and blue produce `#555555`.
@@ -57,15 +57,29 @@ One Bun process serves the page, `GET /health` and WebSockets at `/ws`. Bun’s 
 | Browser → server | `{"type":"placeCell","x":7,"y":4}` |
 | Browser → server | `{"type":"placeCells","indices":[391,392,393]}` |
 | Browser → server | `{"type":"placePattern","name":"Glider"}` |
+| Browser → server | `{"type":"resync"}` |
 | Server → browser | `{"type":"welcome","color":7862008,"width":96,"height":54}` |
+| Server → browser | `{"type":"presence","players":2}` |
 | Server → browser | `{"type":"error","message":"Invalid action"}` |
 
-Each binary frame is a complete snapshot. The first eight bytes hold the generation and online count as two big-endian unsigned 32-bit integers. Each live cell then takes five bytes, a big-endian unsigned 16-bit index followed by red, green and blue. Population is `(byteLength - 8) / 5`. This limits the board to 65,536 positions. Reload older clients when upgrading from the JSON-only protocol.
+### Delta synchronization
+
+Every binary frame starts with a nine-byte header. A one-byte kind precedes two big-endian unsigned 32-bit integers, the update sequence and generation. A generation is one simulation step. The sequence also advances for each edit that changes the board, so two edits between ticks have distinct sequence numbers.
+
+| Kind | Payload | Client behavior |
+| --- | --- | --- |
+| 1 · Snapshot | 5 bytes per live cell, a 16-bit index and RGB | Replace the board and set the sequence. |
+| 2 · Delta | 6 bytes per changed cell, a 16-bit index and 32-bit packed state | Apply the next sequence in order. Zero clears a cell. The alive bit preserves live black cells. |
+
+The server compares `6 × changes` with `5 × population` before encoding. A stable generation sends only the header. Repainting a cell in its existing color sends nothing. The client redraws the full grid on snapshots, resize and grid-line changes.
 
 - Every connection gets a random hue with fixed saturation and lightness. Colors may repeat.
-- The server publishes after edits, ticks, joins and departures. Clients can replace their entire view in one step, including after missed updates.
-- A closed connection or 4.5 seconds of silence after a message disables input. Reconnection starts after 250 ms and backs off to 5 seconds. Each attempt has 8 seconds to receive a message. A new snapshot re-enables input. Offline edits are discarded.
+- Joining or reconnecting gets a private snapshot at the current sequence. Player counts travel separately. Neither changes the shared sequence.
+- A sequence gap or invalid frame pauses input and triggers one `resync` request. The browser ignores further deltas until a complete snapshot restores the grid. This keeps the same connection and color.
+- A closed socket or 4.5 seconds without a valid board frame triggers reconnection. Retries start after 250 ms and back off to 5 seconds. Each attempt has 8 seconds to obtain a snapshot. Offline edits are discarded.
 - Input is limited to 4,096 bytes per message, 512 cells per batch and 30 messages per connection per generation. The server validates the entire batch before painting. It rejects malformed actions and closes the socket on oversized messages or excess traffic.
+
+Deploy the server and browser bundle together. Reload older tabs after upgrading from the snapshot-only format. The 16-bit indices support up to 65,536 board positions.
 
 ## Check, test and build
 
@@ -85,7 +99,7 @@ bunx playwright install chromium firefox webkit
 bun run e2e
 ```
 
-The browser suite builds the app and starts a separate server on port 3179. It checks resized coordinates, controls, two-tab updates and a forced disconnect in Chrome for Testing, Firefox and WebKit. On Linux, use `bunx playwright install --with-deps chromium firefox webkit` to include system libraries.
+The browser suite builds the app and starts a separate server on port 3179. It checks resized coordinates, controls, two-tab updates, a forced disconnect and recovery from a deliberately skipped delta in Chrome for Testing, Firefox and WebKit. On Linux, use `bunx playwright install --with-deps chromium firefox webkit` to include system libraries.
 
 ## Deploy
 
@@ -102,19 +116,22 @@ Run one replica. **Restarting the process clears the grid.** Multiple replicas w
 
 A full pass costs O(width × height) time and space. The two cell buffers use 41,472 bytes at the default size. A dense scan keeps the code short and the cost predictable for this board.
 
-The server used to allocate an array for each live cell before serializing the list to JSON. The binary encoder scans the same board and writes directly into a reusable buffer. The client reads the frame with a `DataView`. This saves **68% of the snapshot bytes** on the benchmark board and removes the temporary per-cell arrays on both ends.
+For a delta, encoding and repainting cost O(changed cells). The server writes into a reusable buffer. Each browser maintains a 20,736-byte cell array at the default size. One edit on the benchmark board takes **15 bytes instead of 6,729** for a full snapshot.
 
-Run `bun run bench` to compare both paths. Here are the ranges from three runs on a Ryzen 9 9950X3D with Bun 1.4.5 on Windows, using 1,344 live cells in stable blocks. Each run warms up for 1,000 iterations and measures 5,000 individual operations.
+Run `bun run bench` to compare encoding paths. These ranges come from three runs on a Ryzen 9 9950X3D with Bun 1.4.5 on Windows, using 1,344 live cells in stable blocks. Each run warms up for 1,000 iterations and measures 5,000 individual operations.
 
 | Operation | Median | 99th percentile | Payload |
 | --- | ---: | ---: | ---: |
-| Scan and encode JSON | 30.5–30.6 µs | 484–514 µs | 21,216 B |
-| Scan and encode binary | 2.7–2.8 µs | 2.8–2.9 µs | 6,728 B |
-| Advance one generation | 54.4–55.1 µs | 58.1–60.2 µs | — |
+| Scan and encode JSON | 30.5–30.7 µs | 482.6–504.6 µs | 21,216 B |
+| Scan and encode a full snapshot | 2.8–3.1 µs | 3.0–3.3 µs | 6,729 B |
+| Encode a stable tick | 0.1–0.2 µs | 0.2–0.3 µs | 9 B |
+| Encode one changed cell | 0.1 µs | 0.3 µs | 15 B |
+| Encode 96 changed cells | 0.3 µs | 0.3 µs | 585 B |
+| Advance one generation | 56.7–57.2 µs | 61.1–61.8 µs | — |
 
-These are local microbenchmarks. They exclude WebSocket framing, network transit and drawing. A separate Chrome loopback check of 50 isolated clicks measured a median of 63.1 ms from pointer down to processing the next snapshot before the change and 1.1 ms afterwards. Most of that improvement came from removing the initial batching delay. The browser measurement ends before display presentation.
+Encoding times use a prepared set of changes and exclude simulation, WebSocket framing, network transit and drawing. Sub-microsecond values are near the timer resolution. Payload sizes are exact for these fixtures.
 
-Full snapshots simplify recovery, but each edit sends another copy to every player. For more players, measure outbound traffic first, batch edits and send changed cells between periodic snapshots. For much larger sparse boards, track active regions. Persistent worlds and separate rooms are outside this take-home.
+Each player still receives every shared update. For much larger sparse boards, split the world into active regions and subscribe players to the regions they can see. Persistent worlds and separate rooms are outside this take-home.
 
 ## AI usage
 
@@ -130,6 +147,7 @@ I delegated the implementation, artwork, automated tests, CI, Docker setup and d
 - Add click-and-drag drawing.
 - Let players drag patterns onto the grid while keeping random placement.
 - Evaluate MessagePack and optimize for a performance-sensitive client.
+- Send cell deltas and recover automatically if a client misses an update.
 
 ## Other work
 
