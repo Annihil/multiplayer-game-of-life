@@ -14,7 +14,7 @@
       <h1><img src="./glider.svg" alt="">Lifegrid</h1>
       <span id="subtitle">Conway’s Game of Life</span>
       <div id="status" role="status">Connecting</div>
-      <span id="identity">Your color <i id="swatch"></i></span>
+      <span id="identity"><i id="swatch"></i> Your color</span>
       <button id="help" aria-label="How to play">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.4 9a2.7 2.7 0 1 1 4.1 2.3Q12 12 12 13.5M12 16.5h.01"/></svg>
         <span>How to play</span>
@@ -30,12 +30,27 @@
           <span>
             <svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM3 14h7v7H3zM14 14h7v7h-7zM17.5 2v7M14 5.5h7"/></svg>
             Population <b id="population">0</b>
+            <svg id="history" viewBox="0 0 90 22" role="img" aria-label="Population history" hidden>
+              <title></title><polyline/><circle r="2.5" cx="87"/>
+            </svg>
           </span>
           <span id="speed">
             <svg viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg>
             1 gen/s
           </span>
           <div class="tools">
+            <button id="sketch" aria-pressed="false" title="Draw a shape privately, then place it all at once">
+              <svg viewBox="0 0 24 24"><path d="m4 16-1 5 5-1L21 7l-4-4zM14 6l4 4"/></svg>
+              Sketch
+            </button>
+            <div class="zoom" role="group" aria-label="Zoom">
+              <button id="out" aria-label="Zoom out" title="Zoom out" disabled>−</button>
+              <button id="fit" aria-label="Fit entire grid" title="Fit entire grid">100%</button>
+              <button id="in" aria-label="Zoom in" title="Zoom in">+</button>
+            </div>
+            <button id="pan" aria-label="Pan the grid" title="Zoom in to pan" aria-pressed="false" disabled>
+              <svg viewBox="0 0 24 24"><path d="M7.5 12V5a1.5 1.5 0 0 1 3 0v6-8a1.5 1.5 0 0 1 3 0v8-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-7 7c-3.5 0-5.2-2-7-4.5l-3-4.5c-1-2 1-3 2.5-1.5l2.5 2.3z"/></svg>
+            </button>
             <button id="grid" title="Show grid lines" aria-label="Show grid lines" aria-pressed="true">
               <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg>
             </button>
@@ -45,33 +60,67 @@
           </div>
         </div>
         <div class="board">
-          <canvas tabindex="0" aria-label="Shared grid. Use the arrow keys to move and Space to place a cell."></canvas>
+          <div id="viewport">
+            <div id="surface">
+              <canvas tabindex="0" aria-label="Shared grid. Move with the arrow keys. Press Space to paint or toggle a sketch cell."></canvas>
+              <div id="locator" hidden></div>
+            </div>
+          </div>
           <div id="intro">
             <img src="./creature.svg" alt="">
             <h2>Bring the grid to life</h2>
-            <p>Click and drag to draw, or add a pattern below.</p>
+            <p>Draw three cells in a row to make them blink.</p>
+            <button id="launch">
+              <svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l13-8z"/></svg>
+              Launch a Glider
+            </button>
           </div>
+          <p id="hint" role="status" hidden></p>
         </div>
       </section>
       <div id="patterns">
         <div>
-          <h2>Drag a pattern</h2>
-          <p>Click for a random spot</p>
+          <h2>Patterns</h2>
+          <p>Drag to place or <span class="mouse">click</span><span class="touch">tap</span><br> for a random spot</p>
         </div>
+      </div>
+      <div id="draft" hidden>
+        <div>
+          <h2>Private sketch</h2>
+          <p id="sketch-tip">Draw at your own pace. Start on a marked cell to erase.</p>
+        </div>
+        <button id="cancel">Cancel</button>
+        <button id="place" disabled>Place sketch</button>
       </div>
     </main>
     <dialog aria-labelledby="instructions">
-      <h2 id="instructions">How to play</h2>
-      <p>Everyone shares one grid. Click to paint a cell or drag to draw in your color.</p>
-      <p>Drag a pattern onto the grid to preview it. Release to place it, or press Escape to cancel. Click a pattern for a random spot.</p>
-      <p>Every second, each cell checks its eight neighbors.</p>
-      <ul>
-        <li><strong>Survival</strong> · A live cell with two or three live neighbors keeps its color.</li>
-        <li><strong>Birth</strong> · An empty cell with three live neighbors takes their average color.</li>
-        <li><strong>Death</strong> · All other live cells disappear. Space beyond the edges is empty.</li>
-      </ul>
-      <p>Try a Block for a stable colony or a Glider to see it travel.</p>
-      <form method="dialog"><button>Got it</button></form>
+      <form method="dialog" class="heading">
+        <h2 id="instructions">How to play</h2>
+        <button aria-label="Close instructions">×</button>
+      </form>
+      <p>Drag to draw on the shared grid. Try three cells in a row to make a Blinker.</p>
+      <div class="example">
+        <svg viewBox="0 0 104 36" aria-hidden="true">
+          <g id="neighbors" stroke="none">
+            <rect width="16" height="16" rx="2" fill="#b6fc79"/>
+            <rect x="20" width="16" height="16" rx="2" fill="#b699ff"/>
+            <rect y="20" width="16" height="16" rx="2" fill="#6bd9f2"/>
+          </g>
+          <rect x="20" y="20" width="16" height="16" rx="2" stroke-dasharray="2 4"/>
+          <path d="M45 18h14m-6-6 6 6-6 6"/>
+          <use href="#neighbors" x="68"/>
+          <rect x="88" y="20" width="16" height="16" rx="2" fill="#9dcfce" stroke="white"/>
+        </svg>
+        An empty cell with exactly three live neighbors comes to life in their average color.
+      </div>
+      <p>Every second, live cells with two or three live neighbors survive. The rest die. Space beyond the grid is empty.</p>
+      <dl>
+        <dt>Patterns</dt><dd>Drag to place, or click for a random spot. A ring shows where yours landed.</dd>
+        <dt>Sketch</dt><dd>Plan up to 512 cells privately while the grid runs. Start on a marked cell to erase.</dd>
+        <dt>Zoom</dt><dd>Zoom in with + and toggle the hand to pan. Click the percentage to fit the grid.</dd>
+        <dt>Keyboard</dt><dd>Focus the grid. Use arrows to move, Space to paint and Esc to cancel a sketch or drop.</dd>
+      </dl>
+      <form method="dialog"><button class="confirm">Got it</button></form>
     </dialog>
   </body>
 </html>

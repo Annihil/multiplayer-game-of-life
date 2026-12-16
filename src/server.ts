@@ -91,7 +91,8 @@ export function startServer(port: number, world = createWorld()) {
         } else if (action.type === "placeCell") {
           placeCell(world, action.x, action.y, player.color);
         } else {
-          placePattern(world, action.name, player.color);
+          const indices = placePattern(world, action.name, player.color);
+          ws.send(encode({ type: "placed", name: action.name, indices }));
         }
         if (world.changed.length) broadcast();
       },

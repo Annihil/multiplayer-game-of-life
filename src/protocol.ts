@@ -8,6 +8,7 @@ export type Action =
   | { type: "placePattern"; name: Pattern };
 
 export type Notice =
+  | { type: "placed"; name: Pattern; indices: number[] }
   | { type: "presence"; players: number }
   | { type: "welcome"; color: number; width: number; height: number }
   | { type: "error"; message: string };

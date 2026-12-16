@@ -1,21 +1,27 @@
-import { test, expect, type WebSocketRoute } from "@playwright/test";
+import { test, expect, type Page, type WebSocketRoute } from "@playwright/test";
 import { createWorld, placeCell, tick } from "../src/game";
 import { frameEncoder, type Action } from "../src/protocol";
 
-test("incremental drawing clears deaths and waits for a snapshot after a gap", async ({ page }) => {
-  const world = createWorld(8, 8);
+async function openBoard(page: Page, world = createWorld()) {
   const frame = frameEncoder(world);
-  for (const x of [0, 1]) for (const y of [0, 1]) placeCell(world, x, y, 0xff0000);
   const actions: Action[] = [];
   let link: WebSocketRoute;
   await page.routeWebSocket("**/ws", route => {
     link = route;
     route.onMessage(data => actions.push(JSON.parse(String(data))));
-    route.send(JSON.stringify({ type: "welcome", width: 8, height: 8, color: 0xff0000 }));
+    route.send(JSON.stringify({ type: "welcome", width: world.width, height: world.height, color: 0xff0000 }));
     route.send(JSON.stringify({ type: "presence", players: 1 }));
     route.send(Buffer.from(frame(0, true)));
   });
   await page.goto("/");
+  await expect(page.locator("#status")).toHaveText("1 online");
+  return { actions, link: link!, frame };
+}
+
+test("incremental drawing clears deaths and waits for a snapshot after a gap", async ({ page }) => {
+  const world = createWorld(8, 8);
+  for (const x of [0, 1]) for (const y of [0, 1]) placeCell(world, x, y, 0xff0000);
+  const { link, actions, frame } = await openBoard(page, world);
   const population = page.locator("#population");
   const block = page.getByRole("button", { name: "Block" });
   const pixel = (x: number, y: number) => page.evaluate(([x, y]) => {
@@ -52,6 +58,70 @@ test("incremental drawing clears deaths and waits for a snapshot after a gap", a
   link!.send(Buffer.from(frame(6)));
   await expect.poll(() => pixel(0, 0)).toEqual([18, 52, 86, 255]);
   expect(actions).toHaveLength(1);
+});
+
+test("first move launches a Glider and the chart samples once per generation", async ({ page }) => {
+  const world = createWorld();
+  const { actions, link, frame } = await openBoard(page, world);
+  await page.locator("#launch").click();
+  await expect.poll(() => actions.length).toBe(1);
+  const action = actions[0];
+  if (action.type !== "placeCells") throw new Error("Expected a pattern");
+  expect(action.indices).toHaveLength(5);
+  for (const i of action.indices) placeCell(world, i % 96, Math.floor(i / 96), 0xff0000);
+  link.send(Buffer.from(frame(1)));
+  await expect(page.locator("#intro")).toBeHidden();
+  await expect(page.locator("#locator")).toBeVisible();
+  await expect(page.locator("#history")).toBeHidden();
+  tick(world);
+  link.send(Buffer.from(frame(2)));
+  await expect(page.locator("#history")).toHaveAccessibleName("Last 2 generations · Low 5 · High 5");
+});
+
+test("a private sketch survives missed frames and commits only on request", async ({ page }) => {
+  const { actions, link, frame } = await openBoard(page);
+  await page.locator("#sketch").click();
+  await expect(page.locator("#patterns")).toBeHidden();
+  const canvas = page.locator("canvas");
+  for (const key of ["Space", "ArrowRight", "Space", "ArrowRight", "Space", "Space"]) await canvas.press(key);
+  const place = page.locator("#place");
+  await expect(place).toHaveText("Place 2 cells");
+  expect(actions).toHaveLength(0);
+  link.send(Buffer.from(frame(2)));
+  await expect(place).toBeDisabled();
+  await expect.poll(() => actions).toEqual([{ type: "resync" }]);
+  link.send(Buffer.from(frame(2, true)));
+  await expect(place).toBeEnabled();
+  await place.click();
+  await expect.poll(() => actions[1]).toEqual({ type: "placeCells", indices: [2640, 2641] });
+  await expect(page.locator("#draft")).toBeHidden();
+  await page.locator("#sketch").click();
+  await canvas.press("Space");
+  await canvas.press("Escape");
+  await expect(page.locator("#patterns")).toBeVisible();
+  expect(actions).toHaveLength(2);
+});
+
+test("zoom and pan keep pointer placement aligned and panning never paints", async ({ page }) => {
+  const { actions } = await openBoard(page);
+  await page.locator("#in").click();
+  await expect(page.locator("#fit")).toHaveText("200%");
+  const viewport = page.locator("#viewport");
+  const rect = (await viewport.boundingBox())!;
+  const x = rect.x + rect.width / 2;
+  const y = rect.y + rect.height / 2;
+  await page.locator("#pan").click();
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + rect.width / 4, y, { steps: 3 });
+  await page.mouse.up();
+  expect(actions).toHaveLength(0);
+  await page.locator("#pan").click();
+  await page.mouse.click(x + rect.width / 96, y + rect.height / 54);
+  await expect.poll(() => actions).toEqual([{ type: "placeCell", x: 36, y: 27 }]);
+  await page.locator("#fit").click();
+  await expect(page.locator("#pan")).toBeDisabled();
+  await expect(page.locator("#fit")).toHaveText("100%");
 });
 
 test("controls and grid coordinates work after resizing", async ({ page }) => {
@@ -93,9 +163,13 @@ test("two tabs synchronize and recover after losing a connection", async ({ page
   await expect(peer.locator("#population")).not.toHaveText("0");
   await expect(peer.locator("#intro")).toBeHidden();
 
+  await peer.locator("#sketch").click();
+  await peer.locator("canvas").press("Space");
+  const place = peer.getByRole("button", { name: "Place 1 cell" });
+  await expect(place).toBeEnabled();
   await link!.close();
   await expect(peer.locator("#status")).toHaveText("Reconnecting");
-  await expect(peer.getByRole("button", { name: "Block" })).toBeDisabled();
+  await expect(place).toBeDisabled();
   await expect(page.locator("#status")).toHaveText("1 online");
   const generation = Number(await page.locator("#generation").textContent());
   await block.click();
@@ -103,6 +177,8 @@ test("two tabs synchronize and recover after losing a connection", async ({ page
   network.resolve();
 
   await expect(peer.locator("#status")).toHaveText("2 online");
+  await expect(place).toBeEnabled();
+  await peer.locator("#cancel").click();
   await expect(peer.getByRole("button", { name: "Block" })).toBeEnabled();
   await expect(peer.locator("#population")).toHaveText(await page.locator("#population").innerText());
   await expect.poll(async () => Number(await peer.locator("#generation").textContent())).toBeGreaterThan(generation);
@@ -113,7 +189,7 @@ test("dragging a pattern previews locally, cancels outside and drops only once",
   await page.goto("/");
   const actions: Action[] = [];
   (await connection).on("framesent", ({ payload }) => actions.push(JSON.parse(String(payload))));
-  const glider = page.getByRole("button", { name: "Glider" });
+  const glider = page.getByRole("button", { name: "Glider", exact: true });
   await expect(glider).toBeEnabled();
   const canvas = page.locator("canvas");
   const rect = (await canvas.boundingBox())!;

@@ -14,6 +14,7 @@ function connect() {
   const state = createReplica(96 * 54);
   const client = {
     socket, state, color: 0, players: 0, errors: 0,
+    placements: [] as number[][],
     frames: [] as { full: boolean; sequence: number; cells: [number, number][] }[],
     send: (action: Action) => socket.send(JSON.stringify(action)),
   };
@@ -23,6 +24,7 @@ function connect() {
       const notice: Notice = JSON.parse(data);
       if (notice.type === "welcome") client.color = notice.color;
       if (notice.type === "presence") client.players = notice.players;
+      if (notice.type === "placed") client.placements.push(notice.indices);
       if (notice.type === "error") client.errors++;
       return;
     }
@@ -66,6 +68,15 @@ test("a long stroke reaches both players as one update in the sender's color", a
   await waitFor(() => !!stroke(a) && !!stroke(b));
   expect(stroke(b)?.cells).toEqual(indices.map(i => [i, a.color] as [number, number]));
   expect(stroke(a)).toEqual(stroke(b));
+});
+
+test("only the player who clicked a random pattern gets its location", async () => {
+  const a = connect(), b = connect();
+  await waitFor(() => a.players === 2 && b.players === 2);
+  a.send({ type: "placePattern", name: "Block" });
+  await waitFor(() => b.state.population === 4 && a.placements.length === 1);
+  expect(a.placements[0]).toEqual(liveCells(b.state).map(([i]) => i));
+  expect(b.placements).toHaveLength(0);
 });
 
 test("both players observe simultaneous edits in server order", async () => {

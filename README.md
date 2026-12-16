@@ -2,7 +2,7 @@
 
 A multiplayer Conway’s Game of Life. Open two tabs to the same server and paint on a shared grid. When three neighbors bring a cell to life, their colors mix.
 
-![Lifegrid’s shared grid and four pattern buttons](docs/lifegrid.png)
+![Three players sharing a zoomed grid with a live population chart and four pattern controls](docs/multiplayer.png)
 
 ## Run locally
 
@@ -17,12 +17,18 @@ Open **http://127.0.0.1:3717**. Use `bun run dev` during development for hot rel
 
 ## Try it in two tabs
 
-1. Choose **Block**. Both tabs should show the same four live cells and the same generation. The block stays still.
-2. In the second tab, click a cell to recolor it, or drag to paint a line. Try three adjacent cells in a straight line to make a Blinker. You can also focus the board, move with the arrow keys and press Space or Enter.
-3. Drag a **Glider** or **Spaceship** from the toolbar onto the grid. Only you see the preview. Release to place it in your color, or cancel with Escape or by releasing outside the grid. Click or tap any pattern for a random spot.
+1. On the [empty board](docs/lifegrid.png), choose **Launch a Glider**. Watch it cross the grid in both tabs. Use **+** to zoom in, the hand to pan and the percentage to fit the grid.
+2. In the second tab, choose **Sketch**. Draw three cells in a row away from the Glider. Only you see the white outlines. Start a stroke on a marked cell to erase it. Select **Place 3 cells** to make a Blinker appear in both tabs.
+3. Hover over a pattern or focus it with the keyboard to see how it evolves. Drag to preview a placement, then release to commit. Click or tap for a random spot. A ring marks where your pattern landed.
 4. Close one tab and watch the player count change. Reopen it to see the current world.
 
-The board starts empty and advances once per second, even while you draw. A lone cell dies on the next tick. The grid and full-screen controls affect only your view.
+The grid advances every second. Outside Sketch, clicks and strokes go live immediately. Use arrow keys on the grid to move, Space to paint and Escape to cancel a sketch or pattern drop.
+
+### Frontend decisions
+
+- **Private drafts.** A lone cell can die before a player adds its neighbors. Sketch keeps up to 512 cells in a local set while live updates continue underneath. The draft survives a reconnect in the same tab if the board dimensions match. Placing sends one validated batch. Reloading clears the draft.
+- **Local navigation.** [Zoom and pan](src/viewport.ts) move each player's view independently. Pointer coordinates map to the entire canvas, with a separate bounds check for the visible area. The backing store is capped at 4,096 pixels per side to limit memory use at 4× zoom.
+- **Feedback.** The [desktop chart](src/stats.ts) keeps up to 30 generations. Edits replace the current sample so a long stroke doesn't distort the timeline. [Pattern previews](src/pattern-button.ts) reuse the Life engine to compute four frames once. CSS plays them on hover or focus and respects reduced motion.
 
 ## Follow one click through the code
 
@@ -66,6 +72,7 @@ One Bun process serves the page, `GET /health` and WebSockets at `/ws`. Bun’s 
 | Browser → server | `{"type":"resync"}` |
 | Server → browser | `{"type":"welcome","color":7862008,"width":96,"height":54}` |
 | Server → browser | `{"type":"presence","players":2}` |
+| Server → placing browser only | `{"type":"placed","name":"Block","indices":[0,1,96,97]}` |
 | Server → browser | `{"type":"error","message":"Invalid action"}` |
 
 ### Delta synchronization
@@ -167,6 +174,7 @@ I delegated the implementation, artwork, automated tests, CI, Docker setup and d
 - Evaluate MessagePack and optimize for a performance-sensitive client.
 - Send cell deltas and recover automatically if a client misses an update.
 - Use an active frontier to skip cells whose neighborhoods have stayed the same.
+- Playtest the frontend as a new player and improve usability on desktop and touch screens.
 
 ## Other work
 

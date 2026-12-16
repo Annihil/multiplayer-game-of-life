@@ -33,7 +33,9 @@ export function patternCells(
 }
 
 export function placePattern(world: World, name: Pattern, rgb: number, random = Math.random) {
-  for (const i of patternCells(world, name, undefined, random)) {
+  const indices = patternCells(world, name, undefined, random);
+  for (const i of indices) {
     placeCell(world, i % world.width, Math.floor(i / world.width), rgb);
   }
+  return indices;
 }
