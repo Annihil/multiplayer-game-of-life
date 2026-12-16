@@ -214,7 +214,7 @@ Run one replica. **Restarting the process clears the grid.** Multiple replicas w
 
 For **A** queued cells and **N** total positions, the frontier takes O(A) work per active tick and O(1) when idle. The worst case and memory cost remain O(N). The two cell buffers use 41,472 bytes on the default board. The preallocated index queue and membership flags add 25,920 bytes.
 
-On busy boards, walking memory in order can be cheaper than maintaining a large queue. When a tick evaluates at least two thirds of the board and changes at least one eighth, the next tick scans all positions. These thresholds are a heuristic based on the oscillator benchmarks. The engine checks the thresholds again after every tick.
+The [engine](shared/game.ts) switches to a sequential scan for the next tick when it evaluates at least **2/3 of the board** and at least **1/8 of the board changes**. It checks both conditions after every tick.
 
 Run `bun run bench` to compare the same fixtures on both traversals. These are ranges from three runs on a Ryzen 9 9950X3D with Bun 1.4.5 on Windows. Each run warms up for 1,000 iterations and measures 5,000 operations. The full scan evaluates 5,184 cells each time.
 
@@ -224,6 +224,12 @@ Run `bun run bench` to compare the same fixtures on both traversals. These are r
 | 1 Blinker | 21 | 53.1–55.0 µs | 0.4 µs | 0.7–0.8 µs |
 | 60 Blinkers | 1,230 | 55.6–56.7 µs | 18.7–18.9 µs | 20.1–20.5 µs |
 | 312 Blinkers | 5,184 | 57.0–57.8 µs | 56.3–56.6 µs | 61.5–63.8 µs |
+
+### Why 2/3 and 1/8?
+
+**Coverage** tells us how much work the frontier can skip. In a separate three-run comparison, I disabled the automatic switch and placed Blinkers five cells apart, filling rows from `(2, 2)`. At 165 Blinkers (66.8% coverage), the frontier still saved 2–3 µs per tick. At 172 (69.7%), both paths took about 55 µs. At 180 (72.9%), the full scan won. The 2/3 cutoff switches slightly early on this machine.
+
+**Changes** predict the cost of rebuilding the queue. An isolated Blinker away from the edges changes 4 cells and queues 21 each tick. At two-thirds coverage, the expected share of changed cells is `(2/3) × (4/21) ≈ 12.7%`, close to 1/8. A full scan always covers 100% of the board, so the change threshold lets the engine switch back to the frontier when activity drops.
 
 ### Network cost
 
