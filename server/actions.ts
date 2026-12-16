@@ -10,7 +10,7 @@ export function parseAction(message: unknown, { width, height }: World): Action 
   } catch {
     return;
   }
-  if (action?.type === "resync") return action;
+  if (action?.type === "resync" || action?.type === "clearGrid") return action;
   if (action?.type === "placeCell") {
     const { x, y } = action;
     if (Number.isInteger(x) && x >= 0 && x < width &&
@@ -25,7 +25,7 @@ export function parseAction(message: unknown, { width, height }: World): Action 
       Object.hasOwn(patterns, action.name)) return action;
 }
 
-type Edit = Exclude<Action, { type: "resync" }>;
+type Edit = Exclude<Action, { type: "resync" | "clearGrid" }>;
 
 export function applyEdit(world: World, action: Edit, color: number): Notice | undefined {
   world.changed.length = 0;

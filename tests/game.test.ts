@@ -1,7 +1,23 @@
 import { expect, test } from "bun:test";
-import { createWorld, liveCells, placeCell, tick } from "../shared/game";
+import { clearGrid, createWorld, liveCells, placeCell, tick } from "../shared/game";
 import { patternCells, placePattern } from "../shared/patterns";
 import { fullScan } from "./full-scan";
+
+test("clearing a large grid resets both buffers and the frontier without resetting time", () => {
+  const world = createWorld(256, 256);
+  placePattern(world, "Block", 1, () => 0.99999);
+  tick(world);
+  placeCell(world, 0, 0, 2);
+  clearGrid(world);
+  expect(world.generation).toBe(1);
+  expect(world.population).toBe(0);
+  expect(world.changed).toEqual([]);
+  expect(tick(world)).toBe(0);
+  expect(liveCells(world)).toEqual([]);
+  placePattern(world, "Block", 3, () => 0);
+  expect(tick(world)).toBe(9);
+  expect(liveCells(world)).toEqual([[0, 3], [1, 3], [256, 3], [257, 3]]);
+});
 
 test("drops center the live cells and keep the full shape inside the board", () => {
   const board = { width: 8, height: 6 };

@@ -1,5 +1,5 @@
 import page from "../client/index.html";
-import { createWorld, tick } from "../shared/game";
+import { clearGrid, createWorld, tick } from "../shared/game";
 import { frameEncoder, type Notice } from "../shared/protocol";
 import { applyEdit, parseAction } from "./actions";
 
@@ -11,9 +11,9 @@ export function startServer(port: number, world = createWorld()) {
   let sequence = 0;
   let players = 0;
 
-  function broadcast() {
+  function broadcast(forceSnapshot = false) {
     sequence = (sequence + 1) >>> 0;
-    if (players) server.publish("world", frame(sequence));
+    if (players) server.publish("world", frame(sequence, forceSnapshot));
   }
 
   function presence() {
@@ -60,6 +60,13 @@ export function startServer(port: number, world = createWorld()) {
         }
         if (action.type === "resync") {
           ws.send(frame(sequence, true));
+          return;
+        }
+        if (action.type === "clearGrid") {
+          if (!world.population) return;
+          clearGrid(world);
+          // An empty snapshot replaces every cell. An empty delta would leave them intact.
+          broadcast(true);
           return;
         }
         const reply = applyEdit(world, action, player.color);

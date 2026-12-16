@@ -36,6 +36,8 @@ Open **http://127.0.0.1:3717**. Use `bun run dev` during development for hot rel
 
 The grid advances every second. Outside Sketch, clicks and strokes go live immediately. Use arrow keys on the grid to move, Space to paint and Escape to cancel a sketch or pattern drop.
 
+**Clear grid** in the header removes every live cell for all players. Any connected player can use it. The browser asks for confirmation and focuses Cancel by default. Clearing keeps the current generation, player colors and private sketches. It cannot be undone.
+
 ### Frontend decisions
 
 - **Private drafts.** A lone cell can die before a player adds its neighbors. Sketch keeps up to 512 cells in a local set while live updates continue underneath. The draft survives a reconnect in the same tab if the board dimensions match. Placing sends one validated batch. Reloading clears the draft.
@@ -82,6 +84,7 @@ One Bun process serves the page, `GET /health` and WebSockets at `/ws`. Bun’s 
 | Browser → server | `{"type":"placeCell","x":7,"y":4}` |
 | Browser → server | `{"type":"placeCells","indices":[391,392,393]}` |
 | Browser → server | `{"type":"placePattern","name":"Glider"}` |
+| Browser → server | `{"type":"clearGrid"}` |
 | Browser → server | `{"type":"resync"}` |
 | Server → browser | `{"type":"welcome","color":7862008,"width":96,"height":54}` |
 | Server → browser | `{"type":"presence","players":2}` |
@@ -98,6 +101,8 @@ Every binary frame starts with a nine-byte header. A one-byte kind precedes two 
 | 2 · Delta | 6 bytes per changed cell, a 16-bit index and 32-bit packed state | Apply the next sequence in order. Zero clears a cell. The alive bit preserves live black cells. |
 
 The server compares `6 × changes` with `5 × population` before encoding. A stable generation sends only the header. Repainting a cell in its existing color sends nothing. The client redraws the full grid on snapshots, resize and grid-line changes.
+
+Clearing resets both simulation buffers and the active frontier. The server advances the sequence and publishes a nine-byte empty snapshot, which replaces the board on every client. Clearing an already empty grid has no effect.
 
 - Every connection gets a random hue with fixed saturation and lightness. Colors may repeat.
 - Joining or reconnecting gets a private snapshot at the current sequence. Player counts travel separately. Neither changes the shared sequence.
@@ -188,6 +193,7 @@ I delegated the implementation, artwork, automated tests, CI, Docker setup and d
 - Send cell deltas and recover automatically if a client misses an update.
 - Use an active frontier to skip cells whose neighborhoods have stayed the same.
 - Separate the browser, server and shared code so a new contributor can find each entry point.
+- Add a button and server action to clear the shared grid.
 - Playtest the frontend as a new player and improve usability on desktop and touch screens.
 
 ## Other work

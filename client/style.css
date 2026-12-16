@@ -68,7 +68,10 @@ h1 img { width: 31px; }
 }
 .online #status::before { background: #7fee98; box-shadow: 0 0 0 4px #7fee9812; }
 #swatch { width: 17px; height: 17px; border-radius: 4px; background: var(--player); flex: none; }
-#help { padding: 9px 14px; font-weight: 500; font-size: 13px; }
+#help, #clear { padding: 9px 14px; font-weight: 500; font-size: 13px; }
+#clear { color: #ffaaaa; }
+#clear:disabled { color: var(--muted); cursor: default; }
+#clear:hover:enabled { border-color: #ee8e90; background: #392124; }
 
 section {
   background: #111316;
@@ -211,6 +214,11 @@ canvas { width: 100%; height: 100%; display: block; cursor: wait; outline-offset
 
 dialog { color: inherit; background: var(--panel); border: 1px solid #404249; border-radius: 16px; padding: clamp(18px, 4vw, 26px); width: min(92%, 490px); }
 dialog::backdrop { background: #000a; }
+#clear-dialog { max-width: 410px; }
+#clear-dialog form { display: flex; justify-content: flex-end; gap: 10px; }
+#clear-dialog button { padding: 10px 14px; min-height: 42px; font-weight: 550; }
+#confirm-clear { color: #260a0c; background: #ff9698; border-color: transparent; }
+#confirm-clear:hover { background: #ffb0b2; }
 .heading { display: flex; align-items: center; justify-content: space-between; }
 .heading button { justify-content: center; width: 34px; height: 34px; font-size: 22px; color: var(--muted); }
 dialog p, dialog dl { color: #c3c6ce; margin: 15px 0; line-height: 1.5; }
@@ -266,8 +274,8 @@ dialog dd { margin: 0; }
   #patterns, #draft { grid-template-columns: 1fr 1fr; padding: 20px 0; }
   #patterns button { height: 70px; }
   #draft > div { grid-column: 1 / -1; }
-  #help { padding: 10px; }
-  #help span { display: none; }
+  #help, #clear { padding: 10px; }
+  #help span, #clear span { display: none; }
   #identity { font-size: 12px; gap: 6px; }
   #status { font-size: 12px; }
   h1 { font-size: 22px; gap: 8px; }
@@ -287,6 +295,9 @@ dialog dd { margin: 0; }
   #intro p { margin: auto; max-width: 290px; font-size: 13px; }
   #launch { margin-top: 14px; font-size: 13px; }
 }
+@media (max-width: 485px) {
+  #identity { font-size: 0; gap: 0; }
+}
 @media (max-width: 440px) {
   header { gap: 10px; }
   #identity { padding-left: 10px; }
@@ -297,7 +308,12 @@ dialog dd { margin: 0; }
   #draft p { max-width: 300px; }
 }
 @media (max-width: 375px) {
-  #identity { font-size: 0; gap: 0; }
+  header { gap: 6px; }
+  #status { white-space: nowrap; }
+  #identity { padding-left: 0; border: 0; }
+  #help, #clear { padding: 8px; }
+  body:not(.online) #identity { display: none; }
+  #clear-dialog button { padding: 10px; }
   #patterns .preview { width: 34px; height: 38px; }
   #patterns button { padding: 0 5px; gap: 5px; }
   #sketch svg { display: none; }

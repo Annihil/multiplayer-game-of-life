@@ -14,6 +14,15 @@ export function createWorld(width = 96, height = 54) {
 
 export type World = ReturnType<typeof createWorld>;
 
+export function clearGrid(world: World) {
+  world.cells.fill(0);
+  world.next.fill(0);
+  world.queued.fill(0);
+  world.activeCount = 0;
+  world.population = 0;
+  world.changed.length = 0;
+}
+
 // Overlapping neighborhoods must schedule each cell at most once per generation.
 function activate(world: World, x: number, y: number) {
   const { width, height, frontier, queued } = world;

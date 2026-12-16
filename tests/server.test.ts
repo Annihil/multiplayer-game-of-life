@@ -79,6 +79,28 @@ test("only the player who clicked a random pattern gets its location", async () 
   expect(b.placements).toHaveLength(0);
 });
 
+test("clearing sends both players an empty snapshot and accepts the next edit", async () => {
+  const a = connect(), b = connect();
+  await waitFor(() => a.players === 2 && b.players === 2);
+  a.send({ type: "placeCells", indices: [0, 1, 96, 97] });
+  b.send({ type: "placeCells", indices: [6, 7, 102, 103] });
+  await waitFor(() => a.state.population === 8 && b.state.population === 8);
+  const previous = a.state.sequence!;
+  a.send({ type: "clearGrid" });
+  await waitFor(() => !a.state.population && !b.state.population);
+  const clears = (client: typeof a) => client.frames.filter(f => f.full && f.sequence > previous && !f.cells.length);
+  expect(clears(a)).toHaveLength(1);
+  expect(clears(a)).toEqual(clears(b));
+  const late = connect();
+  await waitFor(() => late.frames.length > 0);
+  expect(late.frames[0].cells).toEqual([]);
+  b.send({ type: "clearGrid" });
+  b.send({ type: "placeCells", indices: [0, 1, 96, 97] });
+  await waitFor(() => a.state.population === 4 && late.state.population === 4);
+  expect(clears(a)).toHaveLength(1);
+  expect(liveCells(a.state)).toEqual(liveCells(late.state));
+});
+
 test("both players observe simultaneous edits in server order", async () => {
   const a = connect(), b = connect();
   await waitFor(() => a.players === 2 && b.players === 2);

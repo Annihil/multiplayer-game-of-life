@@ -3,6 +3,7 @@ import type { Pattern } from "./patterns";
 
 export type Action =
   | { type: "resync" }
+  | { type: "clearGrid" }
   | { type: "placeCell"; x: number; y: number }
   | { type: "placeCells"; indices: number[] }
   | { type: "placePattern"; name: Pattern };
@@ -32,6 +33,7 @@ export function frameEncoder(world: World) {
     view.setUint32(1, sequence);
     view.setUint32(5, world.generation);
     let offset = HEADER;
+    if (!population) return new Uint8Array(buffer, 0, HEADER);
     if (full) {
       for (let i = 0; i < cells.length; i++) {
         if (!cells[i]) continue;

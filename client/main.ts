@@ -11,7 +11,9 @@ const status = document.querySelector("#status")!;
 const intro = document.querySelector<HTMLElement>("#intro")!;
 const grid = document.querySelector<HTMLButtonElement>("#grid")!;
 const full = document.querySelector<HTMLButtonElement>("#fullscreen")!;
-const dialog = document.querySelector("dialog")!;
+const dialog = document.querySelector<HTMLDialogElement>("#help-dialog")!;
+const clear = document.querySelector<HTMLButtonElement>("#clear")!;
+const clearDialog = document.querySelector<HTMLDialogElement>("#clear-dialog")!;
 const board: Board = { width: 0, height: 0, state: createReplica(0), showGrid: true, color: 0 };
 const view = setupViewport(canvas, board);
 const launch = document.querySelector<HTMLButtonElement>("#launch")!;
@@ -30,6 +32,10 @@ function setOnline(connected: boolean) {
   online = connected;
   document.body.classList.toggle("online", online);
   launch.disabled = sketch.disabled = !online;
+  if (!online) {
+    clear.disabled = true;
+    clearDialog.close();
+  }
   place.disabled = !online || !board.sketch?.size;
   for (const button of document.querySelectorAll<HTMLButtonElement>("#patterns button")) {
     button.disabled = !online;
@@ -63,9 +69,12 @@ function onFrame(state: Replica, changes: "all" | number[], previous: number) {
   const presence = `${players} online`;
   if (status.textContent !== presence) status.textContent = presence;
   updateStats(state.generation, state.population);
+  clear.disabled = !state.population;
+  if (clear.disabled) clearDialog.close();
   if (state.population) {
     intro.hidden = hint.hidden = true;
   } else if (previous) {
+    document.querySelector<HTMLElement>("#locator")!.hidden = true;
     hint.textContent = previous === 1 ? "A lone cell dies. Try drawing three in a row." : "Grid empty. Try a Glider or sketch a new pattern.";
     hint.hidden = false;
   }
@@ -120,7 +129,7 @@ function previewDrop(event: PointerEvent) {
 
 window.addEventListener("blur", cancelDrag);
 window.addEventListener("keydown", event => {
-  if (event.key !== "Escape" || dialog.open) return;
+  if (event.key !== "Escape" || dialog.open || clearDialog.open) return;
   if (drag) cancelDrag();
   else if (board.sketch) endSketch();
   else view.setPan(false);
@@ -310,6 +319,11 @@ full.onclick = () => document.fullscreenElement
   ? document.exitFullscreen()
   : document.documentElement.requestFullscreen();
 document.querySelector<HTMLButtonElement>("#help")!.onclick = () => dialog.showModal();
+clear.onclick = () => clearDialog.showModal();
+document.querySelector<HTMLButtonElement>("#confirm-clear")!.onclick = () => {
+  pending.clear();
+  send({ type: "clearGrid" });
+};
 
 setOnline(false);
 const send = connect({ onNotice, onFrame, onPause: pauseInput });

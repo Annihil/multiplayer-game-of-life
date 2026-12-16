@@ -1,5 +1,5 @@
 import { test, expect, type Page, type WebSocketRoute } from "@playwright/test";
-import { createWorld, placeCell, tick } from "../shared/game";
+import { clearGrid, createWorld, placeCell, tick } from "../shared/game";
 import { frameEncoder, type Action } from "../shared/protocol";
 
 async function openBoard(page: Page, world = createWorld()) {
@@ -76,6 +76,33 @@ test("first move launches a Glider and the chart samples once per generation", a
   tick(world);
   link.send(Buffer.from(frame(2)));
   await expect(page.locator("#history")).toHaveAccessibleName("Last 2 generations · Low 5 · High 5");
+});
+
+test("clear grid requires confirmation and preserves an unplaced sketch", async ({ page }) => {
+  const world = createWorld();
+  placeCell(world, 0, 0, 1);
+  const { actions, link, frame } = await openBoard(page, world);
+  const clear = page.getByRole("button", { name: "Clear grid" });
+  const dialog = page.getByRole("dialog", { name: "Clear the shared grid?" });
+  await page.locator("#sketch").click();
+  await page.locator("canvas").press("Space");
+  await clear.click();
+  const cancel = dialog.getByRole("button", { name: "Cancel" });
+  await expect(cancel).toBeFocused();
+  await cancel.click();
+  await clear.click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect(actions).toHaveLength(0);
+  await clear.click();
+  await dialog.getByRole("button", { name: "Clear for everyone" }).click();
+  await expect.poll(() => actions).toEqual([{ type: "clearGrid" }]);
+  await expect(page.locator("#population")).toHaveText("1");
+  clearGrid(world);
+  link.send(Buffer.from(frame(1, true)));
+  await expect(page.locator("#population")).toHaveText("0");
+  await expect(clear).toBeDisabled();
+  await expect(page.locator("#place")).toHaveText("Place 1 cell");
 });
 
 test("a private sketch survives missed frames and commits only on request", async ({ page }) => {
