@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { createWorld, liveCells, placeCell, tick } from "../src/game";
 import { patternCells, placePattern } from "../src/patterns";
+import { fullScan } from "./full-scan";
 
 test("drops center the live cells and keep the full shape inside the board", () => {
   const board = { width: 8, height: 6 };
@@ -68,5 +69,68 @@ test("glider and lightweight spaceship move predictably after four generations",
     const moved = liveCells(world).map<[number, number]>(([i, color]) => [i + offset, color]);
     for (let i = 0; i < 4; i++) tick(world);
     expect(liveCells(world)).toEqual(moved);
+  }
+});
+
+test("a settled world sleeps until a real edit wakes its neighborhood", () => {
+  const world = createWorld();
+  expect(tick(world)).toBe(0);
+  placePattern(world, "Block", 7, () => 0);
+  expect(tick(world)).toBe(9);
+  expect(tick(world)).toBe(0);
+  expect(world.generation).toBe(3);
+  expect(world.changed).toEqual([]);
+  placeCell(world, 0, 0, 7);
+  expect(tick(world)).toBe(0);
+  placeCell(world, 0, 0, 0);
+  expect(tick(world)).toBe(4);
+  expect(tick(world)).toBe(0);
+  expect(world.population).toBe(4);
+  expect(liveCells(world)[0]).toEqual([0, 0]);
+});
+
+test("clearing network deltas between edits preserves every pending neighborhood", () => {
+  const world = createWorld();
+  for (const x of [14, 15, 16]) {
+    world.changed.length = 0;
+    placeCell(world, x, 10, 1);
+  }
+  expect(tick(world)).toBe(15);
+  expect(tick(world)).toBe(21);
+  expect(liveCells(world)).toEqual([[974, 1], [975, 1], [976, 1]]);
+});
+
+test("dense activity falls back to a scan and returns to sleep", () => {
+  const world = createWorld(8, 8);
+  for (let i = 0; i < 64; i++) placeCell(world, i % 8, Math.floor(i / 8), 1);
+  expect(tick(world)).toBe(64);
+  expect(world.population).toBe(4);
+  expect(tick(world)).toBe(64);
+  expect(world.population).toBe(0);
+  expect(tick(world)).toBe(16);
+  expect(tick(world)).toBe(0);
+});
+
+test("frontier and full scans agree through seeded edits, recolors and buffer swaps", () => {
+  let seed = 42;
+  function random(bound: number) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return Math.floor(seed * bound / 2 ** 32);
+  }
+  for (const [width, height] of [[1, 9], [5, 5], [32, 19], [96, 54]]) {
+    const world = createWorld(width, height);
+    const reference = createWorld(width, height);
+    for (let t = 0; t < 200; t++) {
+      const edits = t % 50 === 0 ? width * height : random(7);
+      for (let n = 0; n < edits; n++) {
+        placeCell(world, random(width), random(height), random(0x1000000));
+      }
+      reference.cells.set(world.cells);
+      fullScan(reference);
+      tick(world);
+      expect(world.cells).toEqual(reference.cells);
+      expect(world.population).toBe(reference.population);
+      expect(world.changed.toSorted((a, b) => a - b)).toEqual(reference.changed);
+    }
   }
 });

@@ -40,7 +40,13 @@ The first click after idle goes out immediately. For the next 50 ms, a set colle
 
 ### How a generation works
 
-`tick` reads the current buffer and writes every result into a second buffer. It records each index whose packed state changed and counts the new population in the same pass. Swapping the buffers after the entire pass makes each change simultaneous. Cells outside the finite 96 × 54 grid count as dead.
+A cell’s next state depends only on itself and its eight neighbors. If none of those inputs changed, the previous result still holds. The [engine](src/game.ts) uses this property to maintain an **active frontier**, a queue of positions to evaluate on the next tick.
+
+1. Each birth, death or player edit queues that cell and its neighbors. A byte per position prevents duplicates. The queue outlives individual network updates, so several edits between ticks all count.
+2. The engine reads the current buffer and writes every queued result into the other buffer. The buffers already agree elsewhere. Swapping after the pass keeps the updates simultaneous.
+3. Only changed cells seed the next frontier. If the queue is empty, the server still advances the generation and sends a heartbeat, with zero cell evaluations.
+
+Cells outside the finite 96 × 54 grid count as dead.
 
 - Two live neighbors preserve the current state.
 - Three keep a live cell’s color or revive a dead cell using the three neighbors’ average. Each RGB channel is rounded independently. Red, green and blue produce `#555555`.
@@ -90,7 +96,7 @@ bun run bench
 bun run build
 ```
 
-The tests cover the Life rules, boundary cells, color mixing, pattern motion, malformed messages, competing writes and recovery. The build bundles the server, client, font and page into `dist/`. To run that bundle, change into `dist/` and run `bun server.js` from there.
+The tests cover the Life rules, boundaries, color mixing, pattern motion, malformed messages, competing writes and recovery. They also compare cells, population and changed indices against the [original full scan](tests/full-scan.ts) over 800 seeded generations. The build bundles the server, client, font and page into `dist/`. To run that bundle, change into `dist/` and run `bun server.js` from there.
 
 For browser tests, install Node.js 24 or newer for the Playwright CLI. The app itself runs on Bun.
 
@@ -114,20 +120,32 @@ Run one replica. **Restarting the process clears the grid.** Multiple replicas w
 
 ## Performance and limits
 
-A full pass costs O(width × height) time and space. The two cell buffers use 41,472 bytes at the default size. A dense scan keeps the code short and the cost predictable for this board.
+For **A** queued cells and **N** total positions, the frontier takes O(A) work per active tick and O(1) when idle. The worst case and memory cost remain O(N). The two cell buffers use 41,472 bytes on the default board. The preallocated index queue and membership flags add 25,920 bytes.
+
+On busy boards, walking memory in order can be cheaper than maintaining a large queue. When a tick evaluates at least two thirds of the board and changes at least one eighth, the next tick scans all positions. These thresholds are a heuristic based on the oscillator benchmarks. The engine checks the thresholds again after every tick.
+
+Run `bun run bench` to compare the same fixtures on both traversals. These are ranges from three runs on a Ryzen 9 9950X3D with Bun 1.4.5 on Windows. Each run warms up for 1,000 iterations and measures 5,000 operations. The full scan evaluates 5,184 cells each time.
+
+| Board | Cells evaluated by new engine | Full scan median | New median | New 99th percentile |
+| --- | ---: | ---: | ---: | ---: |
+| Settled blocks | 0 | 56.9–57.1 µs | Below timer resolution | 0.2 µs |
+| 1 Blinker | 21 | 53.1–55.0 µs | 0.4 µs | 0.7–0.8 µs |
+| 60 Blinkers | 1,230 | 55.6–56.7 µs | 18.7–18.9 µs | 20.1–20.5 µs |
+| 312 Blinkers | 5,184 | 57.0–57.8 µs | 56.3–56.6 µs | 61.5–63.8 µs |
+
+### Network cost
 
 For a delta, encoding and repainting cost O(changed cells). The server writes into a reusable buffer. Each browser maintains a 20,736-byte cell array at the default size. One edit on the benchmark board takes **15 bytes instead of 6,729** for a full snapshot.
 
-Run `bun run bench` to compare encoding paths. These ranges come from three runs on a Ryzen 9 9950X3D with Bun 1.4.5 on Windows, using 1,344 live cells in stable blocks. Each run warms up for 1,000 iterations and measures 5,000 individual operations.
+The same benchmark compares encoding paths with 1,344 live cells in stable blocks.
 
 | Operation | Median | 99th percentile | Payload |
 | --- | ---: | ---: | ---: |
-| Scan and encode JSON | 30.5–30.7 µs | 482.6–504.6 µs | 21,216 B |
-| Scan and encode a full snapshot | 2.8–3.1 µs | 3.0–3.3 µs | 6,729 B |
-| Encode a stable tick | 0.1–0.2 µs | 0.2–0.3 µs | 9 B |
+| Scan and encode JSON | 30.7–32.0 µs | 440.7–524.4 µs | 21,216 B |
+| Scan and encode a full snapshot | 2.8 µs | 2.8–3.0 µs | 6,729 B |
+| Encode a stable tick | 0.1 µs | 0.2 µs | 9 B |
 | Encode one changed cell | 0.1 µs | 0.3 µs | 15 B |
 | Encode 96 changed cells | 0.3 µs | 0.3 µs | 585 B |
-| Advance one generation | 56.7–57.2 µs | 61.1–61.8 µs | — |
 
 Encoding times use a prepared set of changes and exclude simulation, WebSocket framing, network transit and drawing. Sub-microsecond values are near the timer resolution. Payload sizes are exact for these fixtures.
 
@@ -148,6 +166,7 @@ I delegated the implementation, artwork, automated tests, CI, Docker setup and d
 - Let players drag patterns onto the grid while keeping random placement.
 - Evaluate MessagePack and optimize for a performance-sensitive client.
 - Send cell deltas and recover automatically if a client misses an update.
+- Use an active frontier to skip cells whose neighborhoods have stayed the same.
 
 ## Other work
 
