@@ -1,32 +1,9 @@
 import page from "../client/index.html";
-import { createWorld, placeCell, tick } from "../shared/game";
-import { patterns, placePattern } from "../shared/patterns";
-import { frameEncoder, type Action, type Notice } from "../shared/protocol";
+import { createWorld, tick } from "../shared/game";
+import { frameEncoder, type Notice } from "../shared/protocol";
+import { applyEdit, parseAction } from "./actions";
 
 const encode = (notice: Notice) => JSON.stringify(notice);
-
-function parseAction(message: string | Buffer, width: number, height: number): Action | undefined {
-  if (typeof message !== "string") return;
-  let action;
-  try {
-    action = JSON.parse(message);
-  } catch {
-    return;
-  }
-  if (action?.type === "resync") return action;
-  if (action?.type === "placeCell") {
-    const { x, y } = action;
-    if (Number.isInteger(x) && x >= 0 && x < width &&
-        Number.isInteger(y) && y >= 0 && y < height) return action;
-  }
-  if (action?.type === "placeCells") {
-    const { indices } = action;
-    if (Array.isArray(indices) && indices.length > 0 && indices.length <= 512 &&
-        indices.every(i => Number.isInteger(i) && i >= 0 && i < width * height)) return action;
-  }
-  if (action?.type === "placePattern" && typeof action.name === "string" &&
-      Object.hasOwn(patterns, action.name)) return action;
-}
 
 export function startServer(port: number, world = createWorld()) {
   const { width, height } = world;
@@ -76,7 +53,7 @@ export function startServer(port: number, world = createWorld()) {
           player.remaining = 30;
         }
         if (player.remaining-- <= 0) return ws.close(1008, "Too many actions");
-        const action = parseAction(message, width, height);
+        const action = parseAction(message, world);
         if (!action) {
           ws.send(encode({ type: "error", message: "Invalid action" }));
           return;
@@ -85,15 +62,8 @@ export function startServer(port: number, world = createWorld()) {
           ws.send(frame(sequence, true));
           return;
         }
-        world.changed.length = 0;
-        if (action.type === "placeCells") {
-          for (const i of action.indices) placeCell(world, i % width, Math.floor(i / width), player.color);
-        } else if (action.type === "placeCell") {
-          placeCell(world, action.x, action.y, player.color);
-        } else {
-          const indices = placePattern(world, action.name, player.color);
-          ws.send(encode({ type: "placed", name: action.name, indices }));
-        }
+        const reply = applyEdit(world, action, player.color);
+        if (reply) ws.send(encode(reply));
         if (world.changed.length) broadcast();
       },
       close() {

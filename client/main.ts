@@ -1,5 +1,6 @@
 import { patternCells, patterns, type Pattern } from "../shared/patterns";
-import { applyFrame, createReplica, type Action, type Notice } from "../shared/protocol";
+import { createReplica, type Notice, type Replica } from "../shared/protocol";
+import { connect } from "./connection";
 import { draw, hex, type Board } from "./ui/render";
 import { setupViewport } from "./ui/viewport";
 import { updateStats } from "./ui/stats";
@@ -22,17 +23,8 @@ const draft = document.querySelector<HTMLElement>("#draft")!;
 const sketchTip = document.querySelector<HTMLElement>("#sketch-tip")!;
 const sketchInstructions = sketchTip.textContent;
 
-let socket: WebSocket;
 let online = false;
 let players = 0;
-let retry = 250;
-let timeout: ReturnType<typeof setTimeout>;
-
-function send(action: Action) {
-  if (!online || socket.readyState !== WebSocket.OPEN) return false;
-  socket.send(JSON.stringify(action));
-  return true;
-}
 
 function setOnline(connected: boolean) {
   online = connected;
@@ -44,49 +36,34 @@ function setOnline(connected: boolean) {
   }
 }
 
-function receive(data: string | ArrayBuffer) {
-  if (typeof data === "string") {
-    const notice: Notice = JSON.parse(data);
-    if (notice.type === "error") {
+function onNotice(notice: Notice) {
+  switch (notice.type) {
+    case "error":
       status.textContent = notice.message;
-      return;
-    }
-    if (notice.type === "presence") {
+      break;
+    case "presence":
       players = notice.players;
       if (online) status.textContent = `${players} online`;
-      return;
-    }
-    if (notice.type === "placed") {
+      break;
+    case "placed":
       view.locate(notice.indices);
-      return;
-    }
-    if (board.sketch && (notice.width !== board.width || notice.height !== board.height)) {
-      endSketch();
-    }
-    board.width = notice.width;
-    board.height = notice.height;
-    board.state = createReplica(board.width * board.height);
-    board.color = notice.color;
-    document.body.style.setProperty("--player", hex(notice.color));
-    return;
+      break;
+    case "welcome":
+      if (board.sketch && (notice.width !== board.width || notice.height !== board.height)) endSketch();
+      board.width = notice.width;
+      board.height = notice.height;
+      board.color = notice.color;
+      document.body.style.setProperty("--player", hex(notice.color));
   }
-  const previous = board.state.population;
-  const changes = applyFrame(board.state, data);
-  if (changes === undefined) {
-    if (online) {
-      send({ type: "resync" });
-      pauseInput("Syncing");
-    }
-    return;
-  }
-  clearTimeout(timeout);
-  timeout = setTimeout(reconnect, 4500);
+}
+
+function onFrame(state: Replica, changes: "all" | number[], previous: number) {
+  board.state = state;
   if (!online) setOnline(true);
-  retry = 250;
   const presence = `${players} online`;
   if (status.textContent !== presence) status.textContent = presence;
-  updateStats(board.state.generation, board.state.population);
-  if (board.state.population) {
+  updateStats(state.generation, state.population);
+  if (state.population) {
     intro.hidden = hint.hidden = true;
   } else if (previous) {
     hint.textContent = previous === 1 ? "A lone cell dies. Try drawing three in a row." : "Grid empty. Try a Glider or sketch a new pattern.";
@@ -95,34 +72,14 @@ function receive(data: string | ArrayBuffer) {
   if (changes === "all" || changes.length) draw(canvas, board, changes);
 }
 
-function connect() {
-  const protocol = location.protocol === "https:" ? "wss" : "ws";
-  socket = new WebSocket(`${protocol}://${location.host}/ws`);
-  socket.binaryType = "arraybuffer";
-  timeout = setTimeout(reconnect, 8000);
-  socket.onclose = reconnect;
-  socket.onmessage = event => receive(event.data);
-}
-
 function pauseInput(message: string) {
   cancelDrag();
   setOnline(false);
   status.textContent = message;
-  board.state.sequence = undefined;
   pending.clear();
   pointer = undefined;
   board.cursor = undefined;
   draw(canvas, board);
-}
-
-// A silent socket can take much longer than a few missed ticks to report a close.
-function reconnect() {
-  clearTimeout(timeout);
-  socket.onmessage = socket.onclose = null;
-  socket.close();
-  pauseInput("Reconnecting");
-  setTimeout(connect, retry);
-  retry = Math.min(5000, retry * 2);
 }
 
 type Drag = {
@@ -355,4 +312,4 @@ full.onclick = () => document.fullscreenElement
 document.querySelector<HTMLButtonElement>("#help")!.onclick = () => dialog.showModal();
 
 setOnline(false);
-connect();
+const send = connect({ onNotice, onFrame, onPause: pauseInput });

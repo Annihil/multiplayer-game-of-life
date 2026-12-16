@@ -4,6 +4,18 @@ A multiplayer Conway’s Game of Life. Open two tabs to the same server and pain
 
 ![Three players sharing a zoomed grid with a live population chart and four pattern controls](docs/multiplayer.png)
 
+## Project structure
+
+| Directory | Responsibility | Start here |
+| --- | --- | --- |
+| [client/](client/) | Browser input, sketches and live updates | [main.ts](client/main.ts) wires up the UI. [connection.ts](client/connection.ts) handles WebSockets, reconnects and missed updates. |
+| [client/ui/](client/ui/) | Canvas rendering, zoom, pattern previews and the population chart | [render.ts](client/ui/render.ts) repaints changed cells. The page and styles live in [client/](client/), with artwork in [assets/](client/assets/). |
+| [server/](server/) | HTTP, multiplayer sessions and the authoritative simulation clock | [index.ts](server/index.ts) runs the service. [actions.ts](server/actions.ts) validates and applies player edits. |
+| [shared/](shared/) | Platform-independent code used by both sides | [game.ts](shared/game.ts) defines the rules, [patterns.ts](shared/patterns.ts) defines the shapes and [protocol.ts](shared/protocol.ts) defines messages and binary frames. |
+| [tests/](tests/) | Engine, protocol, server and browser tests plus benchmarks | [browser.ts](tests/browser.ts) exercises the app. [bench.ts](tests/bench.ts) compares implementations. |
+
+The server imports [client/index.html](client/index.html) so Bun can bundle the browser assets into one deployment. Only the server advances the shared world. The browser uses the same engine for local pattern previews.
+
 ## Run locally
 
 Use Bun 1.4.5, the version pinned in CI and Docker.
@@ -35,7 +47,8 @@ The grid advances every second. Outside Sketch, clicks and strokes go live immed
 | Step | What happens |
 | --- | --- |
 | [Input](client/main.ts) | Convert the pointer position to grid coordinates. Send one `placeCell` action or a batch of cell indices during a drag. |
-| [Server](server/index.ts) | Validate the action and apply the connection’s color. Process edits and ticks in arrival order. The last edit to a cell wins. |
+| [Connection](client/connection.ts) | Send actions only while the local grid is synchronized with the server. |
+| [Server action](server/actions.ts) | Validate the action and apply the connection’s color. The last edit to a cell wins. |
 | [World](shared/game.ts) | Write a packed integer at `y * width + x`. The low 24 bits hold RGB. Bit 24 distinguishes a live black cell from an empty one. |
 | [Broadcast](server/index.ts) | Encode the changed cells or a full snapshot, whichever takes fewer bytes. Publish once to all players, including the sender. |
 | [Display](client/ui/render.ts) | Apply the update to a local copy of the grid. Repaint changed cells and restore the cells under cursor and pattern previews. |
@@ -174,6 +187,7 @@ I delegated the implementation, artwork, automated tests, CI, Docker setup and d
 - Evaluate MessagePack and optimize for a performance-sensitive client.
 - Send cell deltas and recover automatically if a client misses an update.
 - Use an active frontier to skip cells whose neighborhoods have stayed the same.
+- Separate the browser, server and shared code so a new contributor can find each entry point.
 - Playtest the frontend as a new player and improve usability on desktop and touch screens.
 
 ## Other work
