@@ -66,7 +66,9 @@ Use whole numbers, at least 5 columns and 4 rows so every pattern fits. The limi
 
 The grid advances every second. Outside Sketch, clicks and strokes go live immediately. Use arrow keys on the grid to move, Space to paint and Escape to cancel a sketch or pattern drop.
 
-**Clear grid** in the header removes every live cell for all players. Any connected player can use it. The browser asks for confirmation and focuses Cancel by default. Clearing keeps the current generation, player colors and private sketches. It cannot be undone.
+This take-home has no authentication or player roles, so **anyone who connects can clear the grid for everyone**.
+
+The **Clear grid** button in the header asks for confirmation with Cancel focused by default. Clearing removes every live cell but preserves the current generation, player colors and private sketches. It cannot be undone.
 
 ### Frontend decisions
 
