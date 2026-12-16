@@ -21,7 +21,13 @@ export function connect({ onNotice, onFrame, onPause }: Handlers) {
 
   function receive(data: string | ArrayBuffer) {
     if (typeof data === "string") {
-      const notice: Notice = JSON.parse(data);
+      let notice: Notice;
+      try {
+        notice = JSON.parse(data);
+      } catch {
+        return;
+      }
+      if (!notice?.type) return;
       if (notice.type === "welcome") state = createReplica(notice.width * notice.height);
       onNotice(notice);
       return;

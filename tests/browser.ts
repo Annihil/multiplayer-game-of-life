@@ -19,6 +19,15 @@ async function openBoard(page: Page, world = createWorld(96, 54)) {
   return { actions, link: link!, frame };
 }
 
+test("invalid notices are ignored without interrupting the connection", async ({ page }) => {
+  const { link } = await openBoard(page);
+  link.send("{");
+  link.send("null");
+  link.send(JSON.stringify({ type: "presence", players: 2 }));
+  await expect(page.locator("#status")).toHaveText("2 online");
+  expect(await page.pageErrors()).toEqual([]);
+});
+
 test("incremental drawing clears deaths and waits for a snapshot after a gap", async ({ page }) => {
   const world = createWorld(8, 8);
   for (const x of [0, 1]) for (const y of [0, 1]) placeCell(world, x, y, 0xff0000);
