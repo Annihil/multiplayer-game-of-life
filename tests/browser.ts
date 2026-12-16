@@ -1,8 +1,9 @@
 import { test, expect, type Page, type WebSocketRoute } from "@playwright/test";
+import config from "../config.json" with { type: "json" };
 import { clearGrid, createWorld, placeCell, tick } from "../shared/game";
 import { frameEncoder, type Action } from "../shared/protocol";
 
-async function openBoard(page: Page, world = createWorld()) {
+async function openBoard(page: Page, world = createWorld(96, 54)) {
   const frame = frameEncoder(world);
   const actions: Action[] = [];
   let link: WebSocketRoute;
@@ -61,7 +62,7 @@ test("incremental drawing clears deaths and waits for a snapshot after a gap", a
 });
 
 test("first move launches a Glider and the chart samples once per generation", async ({ page }) => {
-  const world = createWorld();
+  const world = createWorld(96, 54);
   const { actions, link, frame } = await openBoard(page, world);
   await page.locator("#launch").click();
   await expect.poll(() => actions.length).toBe(1);
@@ -79,7 +80,7 @@ test("first move launches a Glider and the chart samples once per generation", a
 });
 
 test("clear grid requires confirmation and preserves an unplaced sketch", async ({ page }) => {
-  const world = createWorld();
+  const world = createWorld(96, 54);
   placeCell(world, 0, 0, 1);
   const { actions, link, frame } = await openBoard(page, world);
   const clear = page.getByRole("button", { name: "Clear grid" });
@@ -165,10 +166,16 @@ test("controls and grid coordinates work after resizing", async ({ page }) => {
 
   await page.setViewportSize({ width: 390, height: 844 });
   const canvas = page.locator("canvas");
-  const { width, height } = (await canvas.boundingBox())!;
+  const rect = (await canvas.boundingBox())!;
+  const x = Math.floor(rect.x + rect.width / 4);
+  const y = Math.floor(rect.y + rect.height / 4);
   const sent = socket.waitForEvent("framesent");
-  await canvas.click({ position: { x: width * 24.5 / 96, y: height * 12.5 / 54 } });
-  expect(JSON.parse(String((await sent).payload))).toEqual({ type: "placeCell", x: 24, y: 12 });
+  await page.mouse.click(x, y);
+  expect(JSON.parse(String((await sent).payload))).toEqual({
+    type: "placeCell",
+    x: Math.floor((x - rect.x) * config.width / rect.width),
+    y: Math.floor((y - rect.y) * config.height / rect.height),
+  });
   await expect(page.locator("#intro")).toBeHidden();
   expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(390);
 });
@@ -212,10 +219,7 @@ test("two tabs synchronize and recover after losing a connection", async ({ page
 });
 
 test("dragging a pattern previews locally, cancels outside and drops only once", async ({ page }) => {
-  const connection = page.waitForEvent("websocket");
-  await page.goto("/");
-  const actions: Action[] = [];
-  (await connection).on("framesent", ({ payload }) => actions.push(JSON.parse(String(payload))));
+  const { actions } = await openBoard(page);
   const glider = page.getByRole("button", { name: "Glider", exact: true });
   await expect(glider).toBeEnabled();
   const canvas = page.locator("canvas");
@@ -245,15 +249,12 @@ test("dragging a pattern previews locally, cancels outside and drops only once",
 });
 
 test("a fast diagonal and a continuous drag paint every cell until release", async ({ page }) => {
-  const connection = page.waitForEvent("websocket");
-  await page.goto("/");
-  const painted: number[] = [];
-  (await connection).on("framesent", ({ payload }) => {
-    const action: Action = JSON.parse(String(payload));
-    if (action.type === "placeCells") painted.push(...action.indices);
-    if (action.type === "placeCell") painted.push(action.y * 96 + action.x);
+  const { actions } = await openBoard(page);
+  const painted = () => actions.flatMap(action => {
+    if (action.type === "placeCells") return action.indices;
+    if (action.type === "placeCell") return [action.y * 96 + action.x];
+    return [];
   });
-  await expect(page.locator("#status")).toHaveText("1 online");
   const rect = (await page.locator("canvas").boundingBox())!;
   const move = (x: number, y: number, steps = 1) => page.mouse.move(
     rect.x + (x + 0.5) * rect.width / 96, rect.y + (y + 0.5) * rect.height / 54, { steps },
@@ -262,11 +263,11 @@ test("a fast diagonal and a continuous drag paint every cell until release", asy
   await page.mouse.down();
   await move(15, 15);
   await move(80, 15, 45);
-  await expect.poll(() => painted.length).toBe(76);
+  await expect.poll(painted).toHaveLength(76);
   await page.mouse.up();
   await move(90, 25);
   await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
-  await expect.poll(() => painted.length).toBe(77);
-  expect(painted.slice(0, 76)).toEqual(Array.from({ length: 76 }, (_, i) => 5 + i + 96 * Math.min(5 + i, 15)));
+  await expect.poll(painted).toHaveLength(77);
+  expect(painted().slice(0, 76)).toEqual(Array.from({ length: 76 }, (_, i) => 5 + i + 96 * Math.min(5 + i, 15)));
   await expect(page.locator("#status")).toHaveText("1 online");
 });

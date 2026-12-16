@@ -2,6 +2,7 @@
 !client/
 !server/
 !shared/
+!config.json
 !package.json
 !bun.lock
 !tsconfig.json

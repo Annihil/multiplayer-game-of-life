@@ -1,6 +1,6 @@
 export const ALIVE = 1 << 24;
 
-export function createWorld(width = 96, height = 54) {
+export function createWorld(width: number, height: number) {
   return {
     width, height, generation: 0, population: 0,
     changed: [] as number[],

@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { liveCells } from "../shared/game";
+import { createWorld, liveCells } from "../shared/game";
 import { applyFrame, createReplica, type Action, type Notice } from "../shared/protocol";
 import { startServer } from "../server/index";
 
 let server: ReturnType<typeof startServer>;
-beforeEach(() => { server = startServer(0); });
+beforeEach(() => { server = startServer(0, createWorld(96, 54)); });
 afterEach(() => server.stop());
 
 function connect() {

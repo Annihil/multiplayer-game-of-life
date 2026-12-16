@@ -5,6 +5,7 @@ RUN bun install --frozen-lockfile
 COPY client ./client
 COPY server ./server
 COPY shared ./shared
+COPY config.json ./
 RUN bun run build
 
 FROM oven/bun:1.4.5

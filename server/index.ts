@@ -1,11 +1,12 @@
 import page from "../client/index.html";
-import { clearGrid, createWorld, tick } from "../shared/game";
+import { clearGrid, tick } from "../shared/game";
 import { frameEncoder, type Notice } from "../shared/protocol";
 import { applyEdit, parseAction } from "./actions";
+import { loadWorld } from "./config";
 
 const encode = (notice: Notice) => JSON.stringify(notice);
 
-export function startServer(port: number, world = createWorld()) {
+export function startServer(port: number, world = loadWorld()) {
   const { width, height } = world;
   const frame = frameEncoder(world);
   let sequence = 0;
@@ -95,6 +96,7 @@ export function startServer(port: number, world = createWorld()) {
 }
 
 if (import.meta.main) {
-  const server = startServer(Number(process.env.PORT ?? 3717));
-  console.log(`Lifegrid running at ${server.url}`);
+  const world = loadWorld();
+  const server = startServer(Number(process.env.PORT ?? 3717), world);
+  console.log(`Lifegrid running at ${server.url} (${world.width} × ${world.height})`);
 }

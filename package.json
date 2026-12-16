@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "NODE_ENV=development bun --hot server/index.ts",
     "start": "bun server/index.ts",
-    "build": "bun build server/index.ts --target bun --entry-naming '[name].[ext]' --outdir dist",
+    "build": "bun build server/index.ts --target bun --entry-naming '[name].[ext]' --outdir dist && cp config.json dist/config.json",
     "check": "tsc --noEmit",
     "test": "bun test",
     "e2e": "bun run build && playwright test",

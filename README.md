@@ -27,6 +27,19 @@ bun start
 
 Open **http://127.0.0.1:3717**. Use `bun run dev` during development for hot reload. The server reads `HOST` and `PORT` at startup. To play across devices on a trusted network, set `HOST=0.0.0.0` and open the host machine’s LAN address.
 
+### Grid size
+
+Edit [config.json](config.json) in the project root and restart the server. The default is 96 × 54. To try a larger board with the same aspect ratio, use
+
+```json
+{
+  "width": 192,
+  "height": 108
+}
+```
+
+Use whole numbers, at least 5 columns and 4 rows so every pattern fits. The limit is 65,536 cells, including a 256 × 256 square. [The server](server/config.ts) validates the dimensions before allocating the board and sends them to each browser. Restarting clears the in-memory world.
+
 ## Try it in two tabs
 
 1. On the [empty board](docs/lifegrid.png), choose **Launch a Glider**. Watch it cross the grid in both tabs. Use **+** to zoom in, the hand to pan and the percentage to fit the grid.
@@ -67,13 +80,13 @@ A cell’s next state depends only on itself and its eight neighbors. If none of
 2. The engine reads the current buffer and writes every queued result into the other buffer. The buffers already agree elsewhere. Swapping after the pass keeps the updates simultaneous.
 3. Only changed cells seed the next frontier. If the queue is empty, the server still advances the generation and sends a heartbeat, with zero cell evaluations.
 
-Cells outside the finite 96 × 54 grid count as dead.
+Cells outside the grid count as dead.
 
 - Two live neighbors preserve the current state.
 - Three keep a live cell’s color or revive a dead cell using the three neighbors’ average. Each RGB channel is rounded independently. Red, green and blue produce `#555555`.
 - All other counts leave the cell dead. The neighbor scan can stop at four.
 
-The engine uses plain data and functions. It has no networking, rendering or timing dependencies. To change the dimensions, adjust the defaults in `createWorld` and keep room for the largest pattern (5 × 4).
+The engine uses plain data and functions. It has no networking, rendering or timing dependencies.
 
 ### Network contract
 
@@ -121,7 +134,9 @@ bun run bench
 bun run build
 ```
 
-The tests cover the Life rules, boundaries, color mixing, pattern motion, malformed messages, competing writes and recovery. They also compare cells, population and changed indices against the [original full scan](tests/full-scan.ts) over 800 seeded generations. The build bundles the server, client, font and page into `dist/`. To run that bundle, change into `dist/` and run `bun index.js` from there.
+The tests cover the Life rules, boundaries, color mixing, pattern motion, malformed messages, competing writes and recovery. They also compare cells, population and changed indices against the [original full scan](tests/full-scan.ts) over 800 seeded generations. The benchmarks use a fixed 96 × 54 board so local settings do not affect comparisons.
+
+The build copies `config.json` into `dist/` alongside the server and browser assets. Run `bun index.js` from that directory. Edit `dist/config.json` to resize a built deployment without rebuilding. Each new build replaces this copy.
 
 For browser tests, install Node.js 24 or newer for the Playwright CLI. The app itself runs on Bun.
 
@@ -138,6 +153,8 @@ The browser suite builds the app and starts a separate server on port 3179. It c
 docker build -t lifegrid .
 docker run --rm -p 127.0.0.1:3717:3717 lifegrid
 ```
+
+The image includes the build’s grid settings. To override them at runtime, mount a JSON file read-only at `/app/config.json`.
 
 `GET /health` returns HTTP 200 with `ok`. The [CI workflow](.github/workflows/ci.yml) runs on pushes and pull requests. It type-checks, tests the production bundle in browsers, builds the image and checks the container’s health endpoint and home page.
 
@@ -194,6 +211,7 @@ I delegated the implementation, artwork, automated tests, CI, Docker setup and d
 - Use an active frontier to skip cells whose neighborhoods have stayed the same.
 - Separate the browser, server and shared code so a new contributor can find each entry point.
 - Add a button and server action to clear the shared grid.
+- Configure the grid dimensions in a JSON file.
 - Playtest the frontend as a new player and improve usability on desktop and touch screens.
 
 ## Other work

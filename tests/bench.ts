@@ -2,7 +2,7 @@ import { createWorld, liveCells, placeCell, tick, type World } from "../shared/g
 import { frameEncoder } from "../shared/protocol";
 import { fullScan } from "./full-scan";
 
-const world = createWorld();
+const world = createWorld(96, 54);
 for (let x = 0; x + 1 < world.width; x += 4) {
   for (let y = 0; y + 1 < world.height; y += 4) {
     for (const dx of [0, 1]) {
@@ -52,7 +52,7 @@ function compare(name: string, board: World) {
 compare("Stable blocks", world);
 // Spacing keeps the oscillators independent so the workload stays constant.
 for (const spacing of [100, 10, 4]) {
-  const board = createWorld();
+  const board = createWorld(96, 54);
   for (let y = 2; y < board.height - 1; y += spacing) {
     for (let x = 2; x < board.width - 1; x += spacing) {
       for (let dx = -1; dx <= 1; dx++) placeCell(board, x + dx, y, 0xb6fc79);

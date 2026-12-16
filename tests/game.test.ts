@@ -89,7 +89,7 @@ test("glider and lightweight spaceship move predictably after four generations",
 });
 
 test("a settled world sleeps until a real edit wakes its neighborhood", () => {
-  const world = createWorld();
+  const world = createWorld(96, 54);
   expect(tick(world)).toBe(0);
   placePattern(world, "Block", 7, () => 0);
   expect(tick(world)).toBe(9);
@@ -106,7 +106,7 @@ test("a settled world sleeps until a real edit wakes its neighborhood", () => {
 });
 
 test("clearing network deltas between edits preserves every pending neighborhood", () => {
-  const world = createWorld();
+  const world = createWorld(96, 54);
   for (const x of [14, 15, 16]) {
     world.changed.length = 0;
     placeCell(world, x, 10, 1);
