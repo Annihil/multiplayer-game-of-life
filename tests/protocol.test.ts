@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { createWorld, placeCell, tick } from "../src/game";
-import { applyFrame, createReplica, frameEncoder } from "../src/protocol";
-import { placePattern } from "../src/patterns";
+import { createWorld, placeCell, tick } from "../shared/game";
+import { applyFrame, createReplica, frameEncoder } from "../shared/protocol";
+import { placePattern } from "../shared/patterns";
 
 test("snapshots preserve black, the highest index and 32-bit counters", () => {
   const world = createWorld(256, 256);

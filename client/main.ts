@@ -1,9 +1,9 @@
-import { patternCells, patterns, type Pattern } from "./patterns";
-import { applyFrame, createReplica, type Action, type Notice } from "./protocol";
-import { draw, hex, type Board } from "./render";
-import { setupViewport } from "./viewport";
-import { updateStats } from "./stats";
-import { patternButton } from "./pattern-button";
+import { patternCells, patterns, type Pattern } from "../shared/patterns";
+import { applyFrame, createReplica, type Action, type Notice } from "../shared/protocol";
+import { draw, hex, type Board } from "./ui/render";
+import { setupViewport } from "./ui/viewport";
+import { updateStats } from "./ui/stats";
+import { patternButton } from "./ui/pattern-button";
 
 const canvas = document.querySelector("canvas")!;
 const status = document.querySelector("#status")!;

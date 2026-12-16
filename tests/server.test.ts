@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { liveCells } from "../src/game";
-import { applyFrame, createReplica, type Action, type Notice } from "../src/protocol";
-import { startServer } from "../src/server";
+import { liveCells } from "../shared/game";
+import { applyFrame, createReplica, type Action, type Notice } from "../shared/protocol";
+import { startServer } from "../server/index";
 
 let server: ReturnType<typeof startServer>;
 beforeEach(() => { server = startServer(0); });

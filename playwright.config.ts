@@ -13,7 +13,7 @@ export default defineConfig({
     { name: "webkit", use: { browserName: "webkit" } },
   ],
   webServer: {
-    command: "bun server.js",
+    command: "bun index.js",
     cwd: "dist",
     env: { PORT: "3179" },
     url: baseURL + "/health",

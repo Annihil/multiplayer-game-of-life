@@ -1,4 +1,4 @@
-import { nextState, type World } from "../src/game";
+import { nextState, type World } from "../shared/game";
 
 // The original traversal provides a baseline for both correctness and timing.
 export function fullScan(world: World) {

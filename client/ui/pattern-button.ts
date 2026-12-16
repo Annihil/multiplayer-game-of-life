@@ -1,5 +1,5 @@
-import { createWorld, liveCells, tick } from "./game";
-import { patterns, placePattern, type Pattern } from "./patterns";
+import { createWorld, liveCells, tick } from "../../shared/game";
+import { patterns, placePattern, type Pattern } from "../../shared/patterns";
 
 const behavior = { Block: "Stays still", Blinker: "Flips each tick", Glider: "Moves diagonally", Spaceship: "Moves left" };
 

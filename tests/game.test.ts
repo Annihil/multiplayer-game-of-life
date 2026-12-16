@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { createWorld, liveCells, placeCell, tick } from "../src/game";
-import { patternCells, placePattern } from "../src/patterns";
+import { createWorld, liveCells, placeCell, tick } from "../shared/game";
+import { patternCells, placePattern } from "../shared/patterns";
 import { fullScan } from "./full-scan";
 
 test("drops center the live cells and keep the full shape inside the board", () => {

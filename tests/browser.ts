@@ -1,6 +1,6 @@
 import { test, expect, type Page, type WebSocketRoute } from "@playwright/test";
-import { createWorld, placeCell, tick } from "../src/game";
-import { frameEncoder, type Action } from "../src/protocol";
+import { createWorld, placeCell, tick } from "../shared/game";
+import { frameEncoder, type Action } from "../shared/protocol";
 
 async function openBoard(page: Page, world = createWorld()) {
   const frame = frameEncoder(world);

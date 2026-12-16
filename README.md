@@ -27,26 +27,26 @@ The grid advances every second. Outside Sketch, clicks and strokes go live immed
 ### Frontend decisions
 
 - **Private drafts.** A lone cell can die before a player adds its neighbors. Sketch keeps up to 512 cells in a local set while live updates continue underneath. The draft survives a reconnect in the same tab if the board dimensions match. Placing sends one validated batch. Reloading clears the draft.
-- **Local navigation.** [Zoom and pan](src/viewport.ts) move each player's view independently. Pointer coordinates map to the entire canvas, with a separate bounds check for the visible area. The backing store is capped at 4,096 pixels per side to limit memory use at 4× zoom.
-- **Feedback.** The [desktop chart](src/stats.ts) keeps up to 30 generations. Edits replace the current sample so a long stroke doesn't distort the timeline. [Pattern previews](src/pattern-button.ts) reuse the Life engine to compute four frames once. CSS plays them on hover or focus and respects reduced motion.
+- **Local navigation.** [Zoom and pan](client/ui/viewport.ts) move each player's view independently. Pointer coordinates map to the entire canvas, with a separate bounds check for the visible area. The backing store is capped at 4,096 pixels per side to limit memory use at 4× zoom.
+- **Feedback.** The [desktop chart](client/ui/stats.ts) keeps up to 30 generations. Edits replace the current sample so a long stroke doesn't distort the timeline. [Pattern previews](client/ui/pattern-button.ts) reuse the Life engine to compute four frames once. CSS plays them on hover or focus and respects reduced motion.
 
 ## Follow one click through the code
 
 | Step | What happens |
 | --- | --- |
-| [Input](src/client.ts) | Convert the pointer position to grid coordinates. Send one `placeCell` action or a batch of cell indices during a drag. |
-| [Server](src/server.ts) | Validate the action and apply the connection’s color. Process edits and ticks in arrival order. The last edit to a cell wins. |
-| [World](src/game.ts) | Write a packed integer at `y * width + x`. The low 24 bits hold RGB. Bit 24 distinguishes a live black cell from an empty one. |
-| [Broadcast](src/server.ts) | Encode the changed cells or a full snapshot, whichever takes fewer bytes. Publish once to all players, including the sender. |
-| [Display](src/render.ts) | Apply the update to a local copy of the grid. Repaint changed cells and restore the cells under cursor and pattern previews. |
+| [Input](client/main.ts) | Convert the pointer position to grid coordinates. Send one `placeCell` action or a batch of cell indices during a drag. |
+| [Server](server/index.ts) | Validate the action and apply the connection’s color. Process edits and ticks in arrival order. The last edit to a cell wins. |
+| [World](shared/game.ts) | Write a packed integer at `y * width + x`. The low 24 bits hold RGB. Bit 24 distinguishes a live black cell from an empty one. |
+| [Broadcast](server/index.ts) | Encode the changed cells or a full snapshot, whichever takes fewer bytes. Publish once to all players, including the sender. |
+| [Display](client/ui/render.ts) | Apply the update to a local copy of the grid. Repaint changed cells and restore the cells under cursor and pattern previews. |
 
-Patterns use [short rows of text](src/patterns.ts). A drag centers the shape on the pointer and shifts it inward near the edges so it fits. The client sends the previewed cells in one `placeCells` action on release. A click sends `placePattern` and the server picks a random position. Only `#` cells overwrite the board.
+Patterns use [short rows of text](shared/patterns.ts). A drag centers the shape on the pointer and shifts it inward near the edges so it fits. The client sends the previewed cells in one `placeCells` action on release. A click sends `placePattern` and the server picks a random position. Only `#` cells overwrite the board.
 
 The first click after idle goes out immediately. For the next 50 ms, a set collects unique cells for one batched send. To fill gaps in a fast stroke, the client takes one step per cell along the longer axis and rounds the other coordinate.
 
 ### How a generation works
 
-A cell’s next state depends only on itself and its eight neighbors. If none of those inputs changed, the previous result still holds. The [engine](src/game.ts) uses this property to maintain an **active frontier**, a queue of positions to evaluate on the next tick.
+A cell’s next state depends only on itself and its eight neighbors. If none of those inputs changed, the previous result still holds. The [engine](shared/game.ts) uses this property to maintain an **active frontier**, a queue of positions to evaluate on the next tick.
 
 1. Each birth, death or player edit queues that cell and its neighbors. A byte per position prevents duplicates. The queue outlives individual network updates, so several edits between ticks all count.
 2. The engine reads the current buffer and writes every queued result into the other buffer. The buffers already agree elsewhere. Swapping after the pass keeps the updates simultaneous.
@@ -62,7 +62,7 @@ The engine uses plain data and functions. It has no networking, rendering or tim
 
 ### Network contract
 
-One Bun process serves the page, `GET /health` and WebSockets at `/ws`. Bun’s built-in pub/sub fits one shared world and avoids an extra runtime dependency. The [protocol](src/protocol.ts) uses JSON text frames for actions and notices. These messages stay easy to inspect in browser dev tools.
+One Bun process serves the page, `GET /health` and WebSockets at `/ws`. Bun’s built-in pub/sub fits one shared world and avoids an extra runtime dependency. The [protocol](shared/protocol.ts) uses JSON text frames for actions and notices. These messages stay easy to inspect in browser dev tools.
 
 | Direction | Example |
 | --- | --- |
@@ -103,7 +103,7 @@ bun run bench
 bun run build
 ```
 
-The tests cover the Life rules, boundaries, color mixing, pattern motion, malformed messages, competing writes and recovery. They also compare cells, population and changed indices against the [original full scan](tests/full-scan.ts) over 800 seeded generations. The build bundles the server, client, font and page into `dist/`. To run that bundle, change into `dist/` and run `bun server.js` from there.
+The tests cover the Life rules, boundaries, color mixing, pattern motion, malformed messages, competing writes and recovery. They also compare cells, population and changed indices against the [original full scan](tests/full-scan.ts) over 800 seeded generations. The build bundles the server, client, font and page into `dist/`. To run that bundle, change into `dist/` and run `bun index.js` from there.
 
 For browser tests, install Node.js 24 or newer for the Playwright CLI. The app itself runs on Bun.
 

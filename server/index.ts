@@ -1,7 +1,7 @@
-import page from "./index.html";
-import { createWorld, placeCell, tick } from "./game";
-import { patterns, placePattern } from "./patterns";
-import { frameEncoder, type Action, type Notice } from "./protocol";
+import page from "../client/index.html";
+import { createWorld, placeCell, tick } from "../shared/game";
+import { patterns, placePattern } from "../shared/patterns";
+import { frameEncoder, type Action, type Notice } from "../shared/protocol";
 
 const encode = (notice: Notice) => JSON.stringify(notice);
 

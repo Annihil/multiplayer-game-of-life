@@ -1,5 +1,7 @@
 *
-!src/
+!client/
+!server/
+!shared/
 !package.json
 !bun.lock
 !tsconfig.json

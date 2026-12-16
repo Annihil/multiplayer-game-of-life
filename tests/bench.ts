@@ -1,5 +1,5 @@
-import { createWorld, liveCells, placeCell, tick, type World } from "../src/game";
-import { frameEncoder } from "../src/protocol";
+import { createWorld, liveCells, placeCell, tick, type World } from "../shared/game";
+import { frameEncoder } from "../shared/protocol";
 import { fullScan } from "./full-scan";
 
 const world = createWorld();

@@ -1,4 +1,4 @@
-import type { Replica } from "./protocol";
+import type { Replica } from "../../shared/protocol";
 
 export const hex = (rgb: number) => "#" + rgb.toString(16).padStart(6, "0");
 
